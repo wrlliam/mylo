@@ -1,0 +1,1 @@
+![Mylo Banner](./src/assets/BANNER_FULL.png)
