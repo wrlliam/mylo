@@ -1,8 +1,12 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  output: "standalone",
   images: {
-    domains: ["gravatar.com"],
+    remotePatterns: [
+      { protocol: "https", hostname: "gravatar.com" },
+      { protocol: "http", hostname: "localhost", port: "9000" },
+    ],
   },
 };
 

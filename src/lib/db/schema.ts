@@ -1,30 +1,316 @@
 import { relations } from "drizzle-orm";
 import {
   pgTable,
+  pgEnum,
   text,
   timestamp,
   boolean,
   integer,
 } from "drizzle-orm/pg-core";
 
+// ─── Enums ───────────────────────────────────────────────────────────────────
+
+export const assignmentTypeEnum = pgEnum("assignment_type", [
+  "all",
+  "specific",
+  "age_range",
+]);
+
+export const recurringTypeEnum = pgEnum("recurring_type", [
+  "none",
+  "daily",
+  "weekly",
+  "monthly",
+]);
+
+export const completionStatusEnum = pgEnum("completion_status", [
+  "pending",
+  "submitted",
+  "approved",
+  "rejected",
+]);
+
+export const redemptionStatusEnum = pgEnum("redemption_status", [
+  "pending",
+  "approved",
+  "rejected",
+]);
+
+export const transactionRefTypeEnum = pgEnum("transaction_ref_type", [
+  "chore",
+  "reward",
+  "manual",
+]);
+
+// ─── Parent Account ───────────────────────────────────────────────────────────
+
 export const parentAccount = pgTable("parent_account", {
   id: text("id").primaryKey(), // refers to user id
   pin: text("pin"),
+  pinEnabled: boolean("pin_enabled").notNull().default(false),
 });
 
 export type ParentAccountInsert = typeof parentAccount.$inferInsert;
-export type ParentAccountSelect = typeof parentAccount.$inferSelect
+export type ParentAccountSelect = typeof parentAccount.$inferSelect;
 
-export const accountRelations = relations(parentAccount, ({ one }) => ({
-  invitee: one(user, {
+export const parentAccountRelations = relations(parentAccount, ({ one, many }) => ({
+  user: one(user, {
     fields: [parentAccount.id],
     references: [user.id],
   }),
+  children: many(child),
+  chores: many(chore),
+  rewards: many(reward),
 }));
 
+// ─── Child ────────────────────────────────────────────────────────────────────
 
+export const child = pgTable("child", {
+  id: text("id")
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
+  parentId: text("parent_id")
+    .notNull()
+    .references(() => user.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  age: integer("age"),
+  pin: text("pin"),
+  pinEnabled: boolean("pin_enabled").notNull().default(false),
+  iconSeed: text("icon_seed").notNull().default("default"),
+  iconStyle: text("icon_style").notNull().default("bottts-neutral"),
+  pointBalance: integer("point_balance").notNull().default(0),
+  isActive: boolean("is_active").notNull().default(true),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
 
-// Better-auth
+export type ChildInsert = typeof child.$inferInsert;
+export type ChildSelect = typeof child.$inferSelect;
+
+export const childRelations = relations(child, ({ one, many }) => ({
+  parent: one(user, {
+    fields: [child.parentId],
+    references: [user.id],
+  }),
+  sessions: many(childSession),
+  choreAssignments: many(choreAssignment),
+  choreCompletions: many(choreCompletion),
+  rewardRedemptions: many(rewardRedemption),
+  pointTransactions: many(pointTransaction),
+}));
+
+// ─── Child Session ────────────────────────────────────────────────────────────
+
+export const childSession = pgTable("child_session", {
+  id: text("id")
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
+  token: text("token").notNull().unique(),
+  childId: text("child_id")
+    .notNull()
+    .references(() => child.id, { onDelete: "cascade" }),
+  expiresAt: timestamp("expires_at").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export type ChildSessionInsert = typeof childSession.$inferInsert;
+export type ChildSessionSelect = typeof childSession.$inferSelect;
+
+export const childSessionRelations = relations(childSession, ({ one }) => ({
+  child: one(child, {
+    fields: [childSession.childId],
+    references: [child.id],
+  }),
+}));
+
+// ─── Chore ────────────────────────────────────────────────────────────────────
+
+export const chore = pgTable("chore", {
+  id: text("id")
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
+  parentId: text("parent_id")
+    .notNull()
+    .references(() => user.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  description: text("description"),
+  pointValue: integer("point_value").notNull().default(10),
+  requiresPhoto: boolean("requires_photo").notNull().default(false),
+  autoComplete: boolean("auto_complete").notNull().default(false),
+  assignmentType: assignmentTypeEnum("assignment_type").notNull().default("all"),
+  minAge: integer("min_age"),
+  maxAge: integer("max_age"),
+  isActive: boolean("is_active").notNull().default(true),
+  isHidden: boolean("is_hidden").notNull().default(false),
+  recurringType: recurringTypeEnum("recurring_type").notNull().default("none"),
+  recurringDayOfWeek: integer("recurring_day_of_week"),
+  recurringDayOfMonth: integer("recurring_day_of_month"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export type ChoreInsert = typeof chore.$inferInsert;
+export type ChoreSelect = typeof chore.$inferSelect;
+
+export const choreRelations = relations(chore, ({ one, many }) => ({
+  parent: one(user, {
+    fields: [chore.parentId],
+    references: [user.id],
+  }),
+  assignments: many(choreAssignment),
+  completions: many(choreCompletion),
+}));
+
+// ─── Chore Assignment ─────────────────────────────────────────────────────────
+
+export const choreAssignment = pgTable("chore_assignment", {
+  id: text("id")
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
+  choreId: text("chore_id")
+    .notNull()
+    .references(() => chore.id, { onDelete: "cascade" }),
+  childId: text("child_id")
+    .notNull()
+    .references(() => child.id, { onDelete: "cascade" }),
+});
+
+export type ChoreAssignmentInsert = typeof choreAssignment.$inferInsert;
+export type ChoreAssignmentSelect = typeof choreAssignment.$inferSelect;
+
+export const choreAssignmentRelations = relations(choreAssignment, ({ one }) => ({
+  chore: one(chore, {
+    fields: [choreAssignment.choreId],
+    references: [chore.id],
+  }),
+  child: one(child, {
+    fields: [choreAssignment.childId],
+    references: [child.id],
+  }),
+}));
+
+// ─── Chore Completion ─────────────────────────────────────────────────────────
+
+export const choreCompletion = pgTable("chore_completion", {
+  id: text("id")
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
+  choreId: text("chore_id")
+    .notNull()
+    .references(() => chore.id, { onDelete: "cascade" }),
+  childId: text("child_id")
+    .notNull()
+    .references(() => child.id, { onDelete: "cascade" }),
+  status: completionStatusEnum("status").notNull().default("submitted"),
+  photoUrl: text("photo_url"),
+  pointsAwarded: integer("points_awarded"),
+  submittedAt: timestamp("submitted_at").notNull().defaultNow(),
+  reviewedAt: timestamp("reviewed_at"),
+});
+
+export type ChoreCompletionInsert = typeof choreCompletion.$inferInsert;
+export type ChoreCompletionSelect = typeof choreCompletion.$inferSelect;
+
+export const choreCompletionRelations = relations(choreCompletion, ({ one }) => ({
+  chore: one(chore, {
+    fields: [choreCompletion.choreId],
+    references: [chore.id],
+  }),
+  child: one(child, {
+    fields: [choreCompletion.childId],
+    references: [child.id],
+  }),
+}));
+
+// ─── Reward ───────────────────────────────────────────────────────────────────
+
+export const reward = pgTable("reward", {
+  id: text("id")
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
+  parentId: text("parent_id")
+    .notNull()
+    .references(() => user.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  description: text("description"),
+  pointCost: integer("point_cost").notNull().default(50),
+  isActive: boolean("is_active").notNull().default(true),
+  icon: text("icon"),
+  // Redemption limits: null = unlimited
+  // Types: "per_child_week" | "per_child_month" | "all_week" | "all_month"
+  redemptionLimitType: text("redemption_limit_type"),
+  redemptionLimitCount: integer("redemption_limit_count"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export type RewardInsert = typeof reward.$inferInsert;
+export type RewardSelect = typeof reward.$inferSelect;
+
+export const rewardRelations = relations(reward, ({ one, many }) => ({
+  parent: one(user, {
+    fields: [reward.parentId],
+    references: [user.id],
+  }),
+  redemptions: many(rewardRedemption),
+}));
+
+// ─── Reward Redemption ────────────────────────────────────────────────────────
+
+export const rewardRedemption = pgTable("reward_redemption", {
+  id: text("id")
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
+  rewardId: text("reward_id")
+    .notNull()
+    .references(() => reward.id, { onDelete: "cascade" }),
+  childId: text("child_id")
+    .notNull()
+    .references(() => child.id, { onDelete: "cascade" }),
+  status: redemptionStatusEnum("status").notNull().default("pending"),
+  pointsSpent: integer("points_spent").notNull(),
+  redeemedAt: timestamp("redeemed_at").notNull().defaultNow(),
+  reviewedAt: timestamp("reviewed_at"),
+});
+
+export type RewardRedemptionInsert = typeof rewardRedemption.$inferInsert;
+export type RewardRedemptionSelect = typeof rewardRedemption.$inferSelect;
+
+export const rewardRedemptionRelations = relations(rewardRedemption, ({ one }) => ({
+  reward: one(reward, {
+    fields: [rewardRedemption.rewardId],
+    references: [reward.id],
+  }),
+  child: one(child, {
+    fields: [rewardRedemption.childId],
+    references: [child.id],
+  }),
+}));
+
+// ─── Point Transaction ────────────────────────────────────────────────────────
+
+export const pointTransaction = pgTable("point_transaction", {
+  id: text("id")
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
+  childId: text("child_id")
+    .notNull()
+    .references(() => child.id, { onDelete: "cascade" }),
+  amount: integer("amount").notNull(),
+  reason: text("reason"),
+  referenceId: text("reference_id"),
+  referenceType: transactionRefTypeEnum("reference_type"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export type PointTransactionInsert = typeof pointTransaction.$inferInsert;
+export type PointTransactionSelect = typeof pointTransaction.$inferSelect;
+
+export const pointTransactionRelations = relations(pointTransaction, ({ one }) => ({
+  child: one(child, {
+    fields: [pointTransaction.childId],
+    references: [child.id],
+  }),
+}));
+
+// ─── Better-Auth Tables ───────────────────────────────────────────────────────
 
 export const user = pgTable("user", {
   id: text("id").primaryKey(),
@@ -38,6 +324,16 @@ export const user = pgTable("user", {
 
 export type UserAccountSelect = typeof user.$inferSelect;
 export type UserAccountInsert = typeof user.$inferInsert;
+
+export const userRelations = relations(user, ({ one, many }) => ({
+  parentAccount: one(parentAccount, {
+    fields: [user.id],
+    references: [parentAccount.id],
+  }),
+  children: many(child),
+  chores: many(chore),
+  rewards: many(reward),
+}));
 
 export const session = pgTable("session", {
   id: text("id").primaryKey(),
