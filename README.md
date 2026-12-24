@@ -17,7 +17,7 @@ A chore chart for the family tablet. Kids tick off chores, parents approve them,
 
 `PORT`, `TZ`, email and social sign-in are optional, see [`.env.example`](./.env.example). Sign-in only works on the address in `BETTER_AUTH_URL`.
 
-To update, choose **Pull and redeploy** and turn on the option to rebuild the image. Data lives in two volumes, `mylo_pgdata` (database) and `mylo_uploads` (photos). Back up both.
+To update, choose **Pull and redeploy**. It builds the new code and updates the database, your data stays. Data lives in two volumes, `mylo_pgdata` (database) and `mylo_uploads` (photos). Back up both.
 
 Without Portainer: `cp .env.example .env`, fill it in, then `docker compose up -d --build`.
 

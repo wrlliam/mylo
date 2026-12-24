@@ -5,6 +5,7 @@ services:
   app:
     build: .
     image: mylo:latest
+    pull_policy: build # there is no mylo image to download, so every deploy builds the new code
     restart: unless-stopped
     ports:
       - "${PORT:-3000}:3000"
