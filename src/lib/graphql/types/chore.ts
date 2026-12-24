@@ -2,7 +2,7 @@ import { builder } from "../builder";
 import type { ChoreAssignmentSelect, ChoreCompletionSelect, ChoreSelect } from "@/lib/db/schema";
 import type { ChoreState } from "@/lib/chores";
 
-type ChoreShape = ChoreSelect & { state?: ChoreState; assignments?: ChoreAssignmentSelect[] };
+type ChoreShape = ChoreSelect & { state?: ChoreState; assignments?: ChoreAssignmentSelect[]; turn?: { id: string; name: string } | null };
 
 export const ChoreType = builder.objectRef<ChoreShape>("Chore").implement({
   fields: (t) => ({
@@ -26,6 +26,13 @@ export const ChoreType = builder.objectRef<ChoreShape>("Chore").implement({
     recurringType: t.string({ resolve: (c) => c.recurringType }),
     recurringDayOfWeek: t.int({ resolve: (c) => c.recurringDayOfWeek ?? 0 }),
     recurringDayOfMonth: t.int({ resolve: (c) => c.recurringDayOfMonth ?? 0 }),
+    days: t.intList({ resolve: (c) => c.days ?? [] }),
+    rotation: t.string({ nullable: true, resolve: (c) => c.rotation }),
+    // Only filled in for lists of chores, not for a chore that was just saved.
+    turn: t.string({ nullable: true, resolve: (c) => c.turn?.name ?? null }),
+    turnChildId: t.string({ nullable: true, resolve: (c) => c.turn?.id ?? null }),
+    partOfDay: t.string({ nullable: true, resolve: (c) => c.partOfDay }),
+    timerMinutes: t.int({ resolve: (c) => c.timerMinutes ?? 0 }),
     createdAt: t.string({ resolve: (c) => c.createdAt.toISOString() }),
   }),
 });

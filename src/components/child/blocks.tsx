@@ -1,14 +1,17 @@
 "use client";
 
-import { ChevronRightIcon, SpeakerLoudIcon } from "@radix-ui/react-icons";
+import { ChevronRightIcon, LapTimerIcon, SpeakerLoudIcon } from "@radix-ui/react-icons";
 import { AnimatePresence, motion } from "motion/react";
 import { createContext, use, useState, type ReactNode } from "react";
 import { KidAvatar, type AvatarOf } from "@/components/kid-avatar";
-import { weekStart } from "@/lib/chores";
+import type { Stats } from "@/lib/badges";
+import { WEAR, buddySize, wearing, type Outfit } from "@/lib/buddy";
+import { DAYS, PARTS, isPaused, partNow, weekStart, weekday } from "@/lib/chores";
 import { chime, speak } from "@/lib/play";
 import { SYMBOLS, type Screen } from "@/lib/screen";
-import type { KidChore, KidReward, Transaction } from "@/lib/types";
+import type { KidChore, KidReward, OtherTurn, TeamGoal, Transaction } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { Wear } from "./Wear";
 
 /** A flat surface. Things you can press also get `key`, a solid edge that goes down with the finger. */
 export const card = "rounded-3xl bg-(--kid-card)";
@@ -42,10 +45,20 @@ export function Point({ className, outline, symbol }: { className?: string; outl
 /** "1 star", "3 stars" */
 export const amount = (n: number, currency: string) => `${n} ${n === 1 ? currency.replace(/s$/, "") : currency}`;
 
+/** The child as their own screen needs them. What is missing is simply not shown. */
+export type Kid = AvatarOf & { pointBalance: number; pausedUntil?: string | null; goalRewardId?: string | null } & Partial<Outfit>;
+
+/** "Monday 4 January" while on a break, or nothing. */
+const breakUntil = ({ pausedUntil = null }: Kid) =>
+  isPaused(pausedUntil) &&
+  new Date(`${pausedUntil}T00:00`).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
+
 const isOpen = (c: KidChore) => c.state === "todo" || c.state === "retry";
 
-/** The next reward worth saving for: the cheapest one still out of reach, or the biggest if all are in reach. */
-export const goalFor = (rewards: KidReward[], balance: number) => {
+/** The reward to save for: the one they picked, or the cheapest one still out of reach, or the biggest if all are in reach. */
+export const goalFor = (rewards: KidReward[], { pointBalance: balance, goalRewardId }: Kid) => {
+  const picked = rewards.find((r) => r.id === goalRewardId);
+  if (picked) return picked;
   const free = rewards.filter((r) => !r.pending).sort((a, b) => a.pointCost - b.pointCost);
   return free.find((r) => r.pointCost > balance) ?? free.at(-1);
 };
@@ -84,21 +97,31 @@ export function Buddy({
   screen,
   chores,
   rewards,
+  stats,
 }: {
-  child: AvatarOf & { pointBalance: number };
+  child: Kid;
   screen: Screen;
   chores: KidChore[];
   rewards: KidReward[];
+  stats?: Stats;
 }) {
   const [taps, setTaps] = useState(0);
   const left = chores.filter(isOpen).length;
   const waiting = chores.filter((c) => c.state === "waiting").length;
-  const goal = goalFor(rewards, child.pointBalance);
+  const goal = goalFor(rewards, child);
   const short = goal ? goal.pointCost - child.pointBalance : 0;
+  const away = breakUntil(child);
+
+  const done = screen.buddyGrows ? stats?.chores : undefined; // undefined = stays the same
+  const wears = done === undefined ? null : wearing(done, { buddyHat: child.buddyHat ?? null, buddyItem: child.buddyItem ?? null });
+  const next = done === undefined ? undefined : WEAR.find((w) => w.chores > done);
+  const size = done === undefined ? 80 : buddySize(done);
 
   const lines = [
     chores.length === 0
-      ? "Nothing to do today"
+      ? away
+        ? `Time off until ${away}`
+        : "Nothing to do today"
       : left === 0
         ? "All done, every single one"
         : left === 1
@@ -106,6 +129,7 @@ export function Buddy({
           : `${left} to go. Which one first?`,
     waiting > 0 && `${waiting} waiting for a grown-up to check`,
     goal && (short > 0 ? `${amount(short, screen.currency)} more for ${goal.title}` : `You can get ${goal.title}`),
+    next && `${next.chores - done!} more done and I get a ${next.name.toLowerCase()}`,
   ].filter((line): line is string => !!line);
 
   return (
@@ -121,11 +145,16 @@ export function Buddy({
     >
       <motion.span
         key={taps}
-        className="shrink-0 origin-bottom"
+        className="relative flex shrink-0 origin-bottom items-end"
+        style={{ marginTop: wears?.hat ? size * 0.54 : 12 }} // the part of the hat that sticks out
         animate={taps ? { y: [0, -18, 0], rotate: [0, taps % 2 ? 9 : -9, 0], scaleY: [0.9, 1.06, 1] } : {}}
         transition={{ duration: 0.45 }}
       >
-        <KidAvatar child={child} className="size-20 rounded-[28px] ring-4 ring-(--kid-card)" />
+        <span className="relative" style={{ width: size, height: size }}>
+          <KidAvatar child={child} className="size-full rounded-[34%] ring-4 ring-(--kid-card)" />
+          {wears?.hat && <Wear id={wears.hat} className="absolute bottom-[86%] left-[14%] w-[72%] -rotate-6" />}
+        </span>
+        {wears?.item && <Wear id={wears.item} className="relative -ml-2.5 w-9" />}
       </motion.span>
       <span
         className="mb-6 max-w-52 rounded-2xl rounded-bl-sm bg-(--kid-card) px-4 py-2.5 text-[15px] leading-5 font-medium"
@@ -137,8 +166,6 @@ export function Buddy({
   );
 }
 
-const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-
 /** The sticker chart: a point on every day something got approved. */
 export function Week({ history }: { history: Transaction[] }) {
   const monday = weekStart();
@@ -149,7 +176,7 @@ export function Week({ history }: { history: Transaction[] }) {
       (t) => t.referenceType === "chore" && new Date(t.createdAt).toDateString() === day.toDateString()
     ).length;
   });
-  const today = (new Date().getDay() + 6) % 7;
+  const today = weekday();
   const total = done.reduce((a, b) => a + b, 0);
 
   return (
@@ -190,18 +217,18 @@ export function Bar({ share, className }: { share: number; className?: string })
 
 export function Goal({
   rewards,
-  balance,
+  child,
   currency,
   onOpen,
 }: {
   rewards: KidReward[];
-  balance: number;
+  child: Kid;
   currency: string;
   onOpen: () => void;
 }) {
-  const goal = goalFor(rewards, balance);
+  const goal = goalFor(rewards, child);
   if (!goal) return null;
-  const short = goal.pointCost - balance;
+  const short = goal.pointCost - child.pointBalance;
   return (
     <section aria-label="Saving up">
       <Heading title="Saving up" aside={short > 0 ? `${amount(short, currency)} to go` : "Ready to get"} />
@@ -209,10 +236,34 @@ export function Goal({
         <Plate icon={goal.icon} index={rewards.indexOf(goal) + 2} className="size-16 text-[34px]" />
         <span className="min-w-0 flex-1">
           <span className="block truncate font-semibold">{goal.title}</span>
-          <Bar share={balance / goal.pointCost} className="mt-2.5" />
+          <Bar share={child.pointBalance / goal.pointCost} className="mt-2.5" />
         </span>
         <ChevronRightIcon className="mr-1 shrink-0 text-(--kid-soft)" />
       </button>
+    </section>
+  );
+}
+
+/** What the whole family saves for. Without `onAdd` they can only watch it fill. */
+export function Team({ team, currency, onAdd }: { team: TeamGoal; currency: string; onAdd?: () => void }) {
+  const reached = team.saved >= team.target;
+  return (
+    <section aria-label="Team goal">
+      <Heading title="All together" aside={reached ? "You did it" : `${team.saved} of ${team.target}`} />
+      <div className={cn(card, "grid gap-3 p-3")}>
+        <div className="flex items-center gap-4">
+          <Plate icon={team.icon} index={4} className="size-16 text-[34px]" />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate font-semibold">{team.title}</span>
+            <Bar share={team.saved / team.target} className="mt-2.5" />
+          </span>
+        </div>
+        {onAdd && !reached && (
+          <button type="button" onClick={onAdd} className={cn(kidButton, key, "h-11 rounded-(--kid-r) text-[15px]")}>
+            Add my {currency}
+          </button>
+        )}
+      </div>
     </section>
   );
 }
@@ -246,13 +297,36 @@ function Worth({ points, className }: { points: string; className?: string }) {
   );
 }
 
+const Minutes = ({ chore }: { chore: KidChore }) =>
+  !!chore.timerMinutes && (
+    <span className="inline-flex items-center gap-1 text-[15px] text-(--kid-soft) tabular-nums">
+      <LapTimerIcon aria-label="Timer" className="size-4" />
+      {chore.timerMinutes} min
+    </span>
+  );
+
+const YourTurn = ({ className }: { className?: string }) => (
+  <span
+    className={cn(
+      "inline-block rounded-full bg-(--kid-accent) px-2.5 py-1 text-[13px] leading-4 font-semibold text-(--kid-accent-ink)",
+      className
+    )}
+  >
+    Your turn
+  </span>
+);
+
 export function Chores({
+  child,
   chores,
+  others,
   screen,
   wide,
   onPick,
 }: {
+  child: Kid;
   chores: KidChore[];
+  others: OtherTurn[];
   screen: Screen;
   /** Nothing sits next to it, so there is room for a fourth column. */
   wide: boolean;
@@ -265,14 +339,31 @@ export function Chores({
       aside={chores.length ? `${chores.filter((c) => !isOpen(c)).length} of ${chores.length} done` : undefined}
     />
   );
+  const away = breakUntil(child);
+  const theirTurn = others.length > 0 && (
+    <p className="mt-4 text-[15px] leading-6 text-(--kid-soft)">
+      {others.map((o) => (
+        <span key={o.id} className="block">
+          {o.title} is for {o.turn} this time
+        </span>
+      ))}
+    </p>
+  );
   if (chores.length === 0) {
     return (
       <section>
         {heading}
-        <Nothing>Nothing to do right now</Nothing>
+        <Nothing>{away ? `Time off. Back on ${away}` : "Nothing to do right now"}</Nothing>
+        {theirTurn}
       </section>
     );
   }
+  // In the order of the day. Names only show once a chore has a time.
+  const groups = [...PARTS, { id: null, label: "Any time" }]
+    .map(({ id, label }) => ({ label, chores: chores.filter((c) => (c.partOfDay ?? null) === id) }))
+    .filter((g) => g.chores.length > 0);
+  const timed = chores.some((c) => c.partOfDay);
+  const partName = (label: string) => timed && <h3 className="mb-2 text-[15px] font-semibold text-(--kid-soft)">{label}</h3>;
   const hear = (chore: KidChore, className: string) =>
     screen.readAloud &&
     isOpen(chore) && (
@@ -287,7 +378,10 @@ export function Chores({
     );
 
   if (screen.layout === "one") {
-    const open = chores.filter(isOpen);
+    // What belongs to this part of the day comes first, then what can be done any time.
+    const now = partNow();
+    const rank = (c: KidChore) => (c.partOfDay === now ? 0 : c.partOfDay ? 2 : 1);
+    const open = groups.flatMap((g) => g.chores).filter(isOpen).sort((a, b) => rank(a) - rank(b));
     const chore = open[skipped % open.length];
     return (
       <section>
@@ -299,10 +393,15 @@ export function Chores({
             <div className="grid gap-4 px-2 pt-4 pb-1">
               <div className="flex items-start justify-between gap-4">
                 <div>
+                  {chore.partOfDay && partName(PARTS.find((p) => p.id === chore.partOfDay)!.label)}
                   <h3 className="text-[24px] leading-7 font-semibold">{chore.title}</h3>
                   <p className="mt-1 text-[16px] text-(--kid-soft)">{STATE_LABEL[chore.state] || chore.description}</p>
+                  {chore.turn && <YourTurn className="mt-2" />}
                 </div>
-                <Worth points={String(chore.pointValue)} className="pt-1 text-[18px]" />
+                <span className="grid shrink-0 justify-items-end gap-1 pt-1">
+                  <Worth points={String(chore.pointValue)} className="text-[18px]" />
+                  <Minutes chore={chore} />
+                </span>
               </div>
               <div className="flex gap-2 pb-1">
                 <button type="button" onClick={() => onPick(chore)} className={cn(kidButton, key, "flex-1")}>
@@ -338,92 +437,125 @@ export function Chores({
             </li>
           ))}
         </ul>
+        {theirTurn}
       </section>
     );
   }
 
   if (screen.layout === "list") {
-    return (
-      <section>
-        {heading}
-        <ul className={cn(card, "divide-y divide-(--kid-edge) overflow-hidden")}>
-          {chores.map((chore) => {
-            const open = isOpen(chore);
-            const note = STATE_LABEL[chore.state] || chore.description;
-            return (
-              <li key={chore.id} className="relative">
-                <button
-                  type="button"
-                  disabled={!open}
-                  onClick={() => onPick(chore)}
-                  className={cn(
-                    "group flex min-h-16 w-full items-center gap-4 px-4 py-3 text-left transition-colors enabled:hover:bg-(--kid-edge)/40",
-                    screen.readAloud && open && "pr-14"
-                  )}
-                >
-                  <span
-                    className={cn(
-                      "grid size-7 shrink-0 place-items-center rounded-(--kid-r)",
-                      open ? "border-2 border-(--kid-line) transition-colors group-hover:border-(--kid-accent)" : "p-0.5"
-                    )}
-                  >
-                    <Sticker state={chore.state} />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className={cn("block font-medium", !open && "text-(--kid-soft)")}>{chore.title}</span>
-                    {note && <span className="block truncate text-[14px] text-(--kid-soft)">{note}</span>}
-                  </span>
-                  <Worth points={String(chore.pointValue)} />
-                </button>
-                {hear(chore, "top-1/2 right-1.5 -translate-y-1/2")}
-              </li>
-            );
-          })}
-        </ul>
-      </section>
-    );
-  }
-
-  return (
-    <section>
-      {heading}
-      {/* Two or four tiles make a square, three columns would leave one on its own. */}
-      <ul
-        className={cn(
-          "grid grid-cols-2 gap-3",
-          chores.length !== 2 && chores.length !== 4 && "@xl:grid-cols-3",
-          wide && "@4xl:grid-cols-4"
-        )}
-      >
-        {chores.map((chore, i) => {
+    const list = (some: KidChore[]) => (
+      <ul className={cn(card, "divide-y divide-(--kid-edge) overflow-hidden")}>
+        {some.map((chore) => {
           const open = isOpen(chore);
+          const note = STATE_LABEL[chore.state] || chore.description;
           return (
             <li key={chore.id} className="relative">
               <button
                 type="button"
                 disabled={!open}
                 onClick={() => onPick(chore)}
-                className={cn(card, open && key, "flex size-full flex-col p-2 text-left")}
+                className={cn(
+                  "group flex min-h-16 w-full items-center gap-4 px-4 py-3 text-left transition-colors enabled:hover:bg-(--kid-edge)/40",
+                  screen.readAloud && open && "pr-14"
+                )}
               >
-                <Plate icon={chore.icon} index={i} className={cn("h-24 w-full text-[52px]", !open && "text-[0px]")}>
-                  <span className="absolute size-16">
-                    <Sticker state={chore.state} />
-                  </span>
-                </Plate>
-                <span className="flex w-full flex-1 flex-col justify-between gap-1 px-2 pt-3 pb-2">
-                  <span className={cn("text-[17px] leading-[22px] font-semibold", !open && "text-(--kid-soft)")}>{chore.title}</span>
-                  {STATE_LABEL[chore.state] ? (
-                    <span className="text-[15px] text-(--kid-soft)">{STATE_LABEL[chore.state]}</span>
-                  ) : (
-                    <Worth points={amount(chore.pointValue, screen.currency)} />
+                <span
+                  className={cn(
+                    "grid size-7 shrink-0 place-items-center rounded-(--kid-r)",
+                    open ? "border-2 border-(--kid-line) transition-colors group-hover:border-(--kid-accent)" : "p-0.5"
                   )}
+                >
+                  <Sticker state={chore.state} />
                 </span>
+                <span className="min-w-0 flex-1">
+                  <span className={cn("block font-medium", !open && "text-(--kid-soft)")}>{chore.title}</span>
+                  {note && <span className="block truncate text-[14px] text-(--kid-soft)">{note}</span>}
+                </span>
+                {open && chore.turn && <YourTurn className="shrink-0" />}
+                {open && <Minutes chore={chore} />}
+                <Worth points={String(chore.pointValue)} />
               </button>
-              {hear(chore, "top-2.5 right-2.5")}
+              {hear(chore, "top-1/2 right-1.5 -translate-y-1/2")}
             </li>
           );
         })}
       </ul>
+    );
+    return (
+      <section>
+        {heading}
+        <div className="grid gap-5">
+          {groups.map((g) => (
+            <div key={g.label}>
+              {partName(g.label)}
+              {list(g.chores)}
+            </div>
+          ))}
+        </div>
+        {theirTurn}
+      </section>
+    );
+  }
+
+  // Two or four tiles make a square, three columns would leave one on its own.
+  const three = timed || (chores.length !== 2 && chores.length !== 4);
+  const tiles = (some: KidChore[]) => (
+    <ul className="col-span-full grid grid-cols-subgrid gap-y-3">
+      {some.map((chore) => {
+        const open = isOpen(chore);
+        return (
+          <li key={chore.id} className="relative">
+            <button
+              type="button"
+              disabled={!open}
+              onClick={() => onPick(chore)}
+              className={cn(card, open && key, "flex size-full flex-col p-2 text-left")}
+            >
+              <Plate icon={chore.icon} index={chores.indexOf(chore)} className={cn("h-24 w-full text-[52px]", !open && "text-[0px]")}>
+                <span className="absolute size-16">
+                  <Sticker state={chore.state} />
+                </span>
+              </Plate>
+              <span className="flex w-full flex-1 flex-col justify-between gap-1 px-2 pt-3 pb-2">
+                <span className={cn("text-[17px] leading-[22px] font-semibold", !open && "text-(--kid-soft)")}>{chore.title}</span>
+                {STATE_LABEL[chore.state] ? (
+                  <span className="text-[15px] text-(--kid-soft)">{STATE_LABEL[chore.state]}</span>
+                ) : (
+                  <span className="flex flex-wrap gap-x-3">
+                    <Worth points={amount(chore.pointValue, screen.currency)} />
+                    <Minutes chore={chore} />
+                  </span>
+                )}
+              </span>
+              {open && chore.turn && <YourTurn className="absolute top-4 left-4" />}
+            </button>
+            {hear(chore, "top-2.5 right-2.5")}
+          </li>
+        );
+      })}
+    </ul>
+  );
+  return (
+    <section>
+      {heading}
+      {/* All groups share one grid, so small ones stand next to each other. */}
+      <div className={cn("grid grid-cols-2 gap-x-3 gap-y-5", three && "@xl:grid-cols-3", wide && "@4xl:grid-cols-4")}>
+        {groups.map(({ label, chores: some }) => (
+          <div
+            key={label}
+            className={cn(
+              "grid grid-cols-subgrid content-start",
+              some.length > 1 && "col-span-2",
+              some.length > 2 && three && "@xl:col-span-3",
+              some.length > 3 && wide && "@4xl:col-span-4"
+            )}
+          >
+            {timed && <div className="col-span-full">{partName(label)}</div>}
+            {tiles(some)}
+          </div>
+        ))}
+      </div>
+      {theirTurn}
     </section>
   );
 }

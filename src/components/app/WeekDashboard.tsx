@@ -1,11 +1,12 @@
 "use client";
 
-import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, PlusIcon } from "@radix-ui/react-icons";
+import { CheckIcon, ChevronLeftIcon, ChevronRightIcon } from "@radix-ui/react-icons";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { IdeaBox } from "@/components/app/IdeaBox";
 import { Empty, PageHeader, RowsLoading, Section } from "@/components/app/page";
 import { Reviews } from "@/components/app/Reviews";
+import { StarterDialog } from "@/components/app/StarterDialog";
 import { WeekChart } from "@/components/app/WeekChart";
 import { Button } from "@/components/ui/button";
 import { weekStart } from "@/lib/chores";
@@ -55,6 +56,7 @@ const versus = (now: number, before: number) =>
 
 export function WeekDashboard() {
   const [offset, setOffset] = useState(0);
+  const [starting, setStarting] = useState(false);
   const monday = useMemo(() => mondayPlus(offset), [offset]);
   const { data } = useGql<WeekData>(WEEK_QUERY, {
     from: mondayPlus(offset - 1).toISOString(), // one week extra, to compare with
@@ -116,13 +118,13 @@ export function WeekDashboard() {
             <Section title="Chore chart" aside="Outlined stars are still to check" className="xl:border-r">
               {data ? <WeekChart childList={data.children} completions={thisWeek} monday={monday} /> : <RowsLoading />}
               {data?.chores.length === 0 && (
-                <Empty title="There is nothing to earn stars for yet">
-                  <Button asChild>
-                    <Link href="/app/chores">
-                      <PlusIcon />
-                      Add a chore
-                    </Link>
-                  </Button>
+                <Empty title="There is nothing to earn stars for yet. Pick chores and rewards that suit their age, or write your own">
+                  <div className="flex flex-wrap justify-center gap-2">
+                    <Button onClick={() => setStarting(true)}>Pick from a ready-made list</Button>
+                    <Button variant="outline" asChild>
+                      <Link href="/app/chores">Write my own</Link>
+                    </Button>
+                  </div>
                 </Empty>
               )}
             </Section>
@@ -140,6 +142,7 @@ export function WeekDashboard() {
         </>
       )}
       <IdeaBox />
+      {starting && <StarterDialog show={["chores", "rewards"]} onClose={() => setStarting(false)} />}
     </>
   );
 }

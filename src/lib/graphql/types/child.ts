@@ -16,6 +16,14 @@ export const ChildType = builder.objectRef<ChildSelect>("Child").implement({
     // Always a complete, valid screen (JSON), whether custom or picked by age.
     screen: t.string({ resolve: (c) => JSON.stringify(resolveScreen(c.screen, c.age, c.look)) }),
     customScreen: t.boolean({ resolve: (c) => c.screen !== null }),
+    // When the house may be empty. The family link shows this type to anyone who has it, so only for the family itself.
+    pausedUntil: t.string({
+      nullable: true,
+      resolve: (c, _args, ctx) => (ctx.parent?.familyId === c.parentId || ctx.child?.child.id === c.id ? c.pausedUntil : null),
+    }),
+    goalRewardId: t.string({ nullable: true, resolve: (c) => c.goalRewardId }),
+    buddyHat: t.string({ nullable: true, resolve: (c) => c.buddyHat }),
+    buddyItem: t.string({ nullable: true, resolve: (c) => c.buddyItem }),
     createdAt: t.string({ resolve: (c) => c.createdAt.toISOString() }),
   }),
 });

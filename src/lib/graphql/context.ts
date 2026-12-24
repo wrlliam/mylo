@@ -1,5 +1,6 @@
 import { CHILD_SESSION_COOKIE, getChildFromSessionToken } from "@/lib/auth/child";
 import { auth } from "@/lib/auth/server";
+import { familyOf } from "@/lib/family";
 import type { GraphQLContext } from "./builder";
 
 function getCookieValue(cookieHeader: string | null, name: string): string | null {
@@ -16,5 +17,6 @@ export async function createContext(req: Request): Promise<Omit<GraphQLContext, 
     auth.api.getSession({ headers: req.headers }),
     childToken ? getChildFromSessionToken(childToken) : null,
   ]);
-  return { session, parent: session?.session.locked ? null : session, child: child && { child }, req };
+  const parent = session && !session.session.locked ? { user: session.user, familyId: await familyOf(session.user.id) } : null;
+  return { session, parent, child: child && { child }, req };
 }

@@ -1,4 +1,5 @@
-import type { ChoreState } from "./chores";
+import type { Outfit } from "./buddy";
+import type { ChoreState, PartOfDay } from "./chores";
 
 /** Shapes the browser gets back from /api/graphql. */
 export type Child = {
@@ -11,7 +12,9 @@ export type Child = {
   pinEnabled: boolean;
   screen: string; // JSON of Screen
   customScreen: boolean;
-};
+  pausedUntil: string | null; // "2026-12-24", the day chores come back
+  goalRewardId: string | null;
+} & Outfit;
 
 export type Chore = {
   id: string;
@@ -27,6 +30,12 @@ export type Chore = {
   maxAge: number;
   isHidden: boolean;
   recurringType: "none" | "daily" | "weekly" | "monthly";
+  days: number[]; // 0 = Monday, empty = every day
+  rotation: "day" | "week" | "month" | null;
+  turn: string | null; // name of the child who has it now, or next
+  turnChildId: string | null;
+  partOfDay: PartOfDay | null;
+  timerMinutes: number; // 0 = no timer
 };
 
 export type Reward = {
@@ -62,19 +71,26 @@ export type Transaction = {
   id: string;
   amount: number;
   reason: string;
-  referenceType: "chore" | "reward" | "manual" | "";
+  referenceType: "chore" | "reward" | "manual" | "team" | "";
   createdAt: string;
 };
 
+export type TeamGoal = { id: string; title: string; icon: string; target: number; saved: number };
+
 export type KidChore = Pick<Chore, "id" | "title" | "description" | "icon" | "pointValue" | "requiresPhoto"> & {
   state: ChoreState;
-};
+} & Partial<Pick<Chore, "turn" | "partOfDay" | "timerMinutes">>;
+/** A chore that is a brother's or sister's turn. */
+export type OtherTurn = Pick<Chore, "id" | "title" | "turn">;
 export type KidReward = Pick<Reward, "id" | "title" | "description" | "icon" | "pointCost"> & { pending: boolean };
 
 export const CHILD_FIELDS =
-  "id name age iconSeed iconStyle pointBalance pinEnabled screen customScreen";
+  "id name age iconSeed iconStyle pointBalance pinEnabled screen customScreen pausedUntil goalRewardId buddyHat buddyItem";
 export const CHORE_FIELDS =
-  "id title description icon pointValue requiresPhoto autoComplete assignmentType assignedChildIds minAge maxAge isHidden recurringType";
+  "id title description icon pointValue requiresPhoto autoComplete assignmentType assignedChildIds minAge maxAge isHidden recurringType days rotation turn turnChildId partOfDay timerMinutes";
+export const KID_CHORE_FIELDS = "id title description icon pointValue requiresPhoto state turn partOfDay timerMinutes";
+export const TEAM_FIELDS = "id title icon target saved";
+export const STATS_FIELDS = "chores bestWeek points rewards team";
 export const REWARD_FIELDS =
   "id title description pointCost icon redemptionLimitType redemptionLimitCount";
 export const COMPLETION_FIELDS =

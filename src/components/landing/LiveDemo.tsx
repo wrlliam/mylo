@@ -35,8 +35,19 @@ export function LiveDemo() {
   const [balance, setBalance] = useState(35);
   const [history, setHistory] = useState(earlierThisWeek);
   const [asks, setAsks] = useState<Ask[]>([]);
+  const [goalRewardId, setGoal] = useState<string | null>(null);
 
-  const kid = { ...KIDS[age], pointBalance: balance };
+  const kid = { ...KIDS[age], pointBalance: balance, goalRewardId };
+  const today = new Date().toDateString();
+  const approved = history.filter((t) => t.referenceType === "chore" && new Date(t.createdAt).toDateString() === today);
+  // One chore away from the buddy's next hat.
+  const stats = {
+    chores: 14 + approved.length,
+    bestWeek: 5,
+    points: 140 + approved.reduce((sum, t) => sum + t.amount, 0),
+    rewards: 1,
+    team: 0,
+  };
   const setState = (id: string, state: KidChore["state"]) =>
     setChores((list) => list.map((c) => (c.id === id ? { ...c, state } : c)));
 
@@ -78,12 +89,14 @@ export function LiveDemo() {
             chores={chores}
             rewards={SAMPLE_REWARDS.map((r) => ({ ...r, pending: asks.some((a) => a.id === r.id) }))}
             history={history}
+            stats={stats}
             tab={tab}
             onTab={setTab}
             onDone={(chore) => {
               setState(chore.id, "waiting");
               setAsks((list) => [...list, { id: chore.id, chore }]);
             }}
+            onGoal={setGoal}
             onRedeem={(reward) => setAsks((list) => [...list, { id: reward.id, reward }])}
           />
         </div>

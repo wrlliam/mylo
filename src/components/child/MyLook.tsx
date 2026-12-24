@@ -1,12 +1,15 @@
 "use client";
 
 import type { CSSProperties, ReactNode } from "react";
-import { KidAvatar, type AvatarOf } from "@/components/kid-avatar";
+import { KidAvatar } from "@/components/kid-avatar";
+import type { Stats } from "@/lib/badges";
+import { WEAR, wearing, type Outfit, type WearKind } from "@/lib/buddy";
 import { FACE_SEEDS, FACE_STYLES, type Face } from "@/lib/faces";
 import { LOOKS, LOOK_KEYS, SYMBOLS, inkOn, type Look, type Screen } from "@/lib/screen";
 import { cn } from "@/lib/utils";
-import { FONT, Heading, Point, card } from "./blocks";
+import { FONT, Heading, Point, card, type Kid } from "./blocks";
 import { Scene } from "./Scene";
+import { Wear } from "./Wear";
 
 const FONT_NAMES = { round: "Round", clean: "Plain", mono: "Code" };
 
@@ -37,13 +40,17 @@ function Pick({ on, label, onPick, className, style, children }: {
 export function MyLook({
   child,
   screen,
+  stats,
   onLook,
   onFace,
+  onWear,
 }: {
-  child: AvatarOf;
+  child: Kid;
   screen: Screen;
+  stats?: Stats;
   onLook: (look: Look) => void;
   onFace: (face: Face) => void;
+  onWear?: (outfit: Partial<Outfit>) => void;
 }) {
   const change = (part: Partial<Look>) =>
     onLook({ ...(Object.fromEntries(LOOK_KEYS.map((k) => [k, screen[k]])) as Look), ...part });
@@ -107,6 +114,13 @@ export function MyLook({
         </ul>
       </section>
 
+      {stats && onWear && screen.buddyGrows && screen.blocks.includes("buddy") && (
+        <div className="grid gap-8 @4xl:grid-cols-2">
+          <Wardrobe title="Hat" kind="hat" column="buddyHat" child={child} chores={stats.chores} onWear={onWear} />
+          <Wardrobe title="Something to hold" kind="item" column="buddyItem" child={child} chores={stats.chores} onWear={onWear} />
+        </div>
+      )}
+
       <div className="grid gap-8 @4xl:grid-cols-2">
         <section aria-label={`What ${screen.currency} look like`}>
           <Heading title={`What ${screen.currency} look like`} />
@@ -136,5 +150,42 @@ export function MyLook({
         </section>
       </div>
     </div>
+  );
+}
+
+/** What the buddy can put on, and what it still has to earn. */
+function Wardrobe({ title, kind, column, child, chores, onWear }: {
+  title: string;
+  kind: WearKind;
+  column: keyof Outfit;
+  child: Kid;
+  chores: number;
+  onWear: (outfit: Partial<Outfit>) => void;
+}) {
+  const on = wearing(chores, { buddyHat: child.buddyHat ?? null, buddyItem: child.buddyItem ?? null })[kind];
+  return (
+    <section aria-label={title}>
+      <Heading title={title} />
+      <div className="grid grid-cols-3 gap-2 @xl:grid-cols-5 @4xl:grid-cols-3">
+        <Pick on={on === null} label="Nothing" onPick={() => onWear({ [column]: "none" })} className="h-24 text-[15px] font-medium">
+          Nothing
+        </Pick>
+        {WEAR.filter((w) => w.kind === kind).map((w) =>
+          chores >= w.chores ? (
+            <Pick key={w.id} on={on === w.id} label={w.name} onPick={() => onWear({ [column]: w.id })} className="grid h-24 place-items-center">
+              <Wear id={w.id} className="h-16" />
+            </Pick>
+          ) : (
+            <div key={w.id} className={cn(card, "grid h-24 place-content-center justify-items-center gap-1.5")}>
+              <Wear id={w.id} className="h-10 opacity-40 grayscale" />
+              <span className="text-[13px] leading-4 text-(--kid-soft)">
+                <span className="sr-only">{w.name}, </span>
+                {w.chores - chores} to go
+              </span>
+            </div>
+          )
+        )}
+      </div>
+    </section>
   );
 }

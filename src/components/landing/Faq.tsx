@@ -7,6 +7,10 @@ const FAQS = [
   { q: "Is it really free?", a: "Yes. There is no subscription and nobody asks for a card." },
   { q: "How many children can I add?", a: "As many as you have. Each one gets their own face, screen and points." },
   {
+    q: "Can both parents use it?",
+    a: "Yes. Invite a second parent or a carer from Settings. They get their own login and look after the same children.",
+  },
+  {
     q: "Can kids use it on their own?",
     a: "Yes. Open your family link on a tablet or TV. They tap their face, type a PIN if you set one, and see only their own chores.",
   },

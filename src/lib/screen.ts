@@ -27,6 +27,10 @@ export type Screen = {
   rewardsName: string;
   /** Gives the child a page to change their Look and face. */
   kidLook: boolean;
+  /** Gives the child a page with what they collected. */
+  badges: boolean;
+  /** The buddy gets bigger and earns hats as chores add up. Needs the buddy block. */
+  buddyGrows: boolean;
 };
 
 /** The part a child may change. Stored apart from the parent's screen, and laid over it. */
@@ -92,6 +96,8 @@ export const STAGES: { id: string; name: string; ages: string; maxAge: number; s
       choresName: "Chores",
       rewardsName: "Rewards",
       kidLook: false,
+      badges: true,
+      buddyGrows: true,
     },
   },
   {
@@ -120,6 +126,8 @@ export const STAGES: { id: string; name: string; ages: string; maxAge: number; s
       choresName: "Chores",
       rewardsName: "Rewards",
       kidLook: true,
+      badges: true,
+      buddyGrows: true,
     },
   },
   {
@@ -148,6 +156,8 @@ export const STAGES: { id: string; name: string; ages: string; maxAge: number; s
       choresName: "Chores",
       rewardsName: "Rewards",
       kidLook: true,
+      badges: false,
+      buddyGrows: false,
     },
   },
 ];

@@ -30,6 +30,8 @@ export const screenSchema = z.object({
   choresName: pageName.default("Chores"),
   rewardsName: pageName.default("Rewards"),
   kidLook: z.boolean().default(false),
+  badges: z.boolean().default(false),
+  buddyGrows: z.boolean().default(false),
 }) satisfies z.ZodType<Screen>;
 
 export const lookSchema = screenSchema.pick({

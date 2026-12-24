@@ -20,8 +20,9 @@ export default function TermsPage() {
       </Clause>
       <Clause title="Keeping it safe">
         <p>
-          Keep your password and PINs to yourself, and share your family link only with your family. Tell us if you think
-          somebody else got in.
+          Keep your password and PINs to yourself, and share your family link only with your family. Invite another grown-up only
+          if you trust them with your children&apos;s data: they can see and change what you can. Tell us if you think somebody
+          else got in.
         </p>
       </Clause>
       <Clause title="What you put in">

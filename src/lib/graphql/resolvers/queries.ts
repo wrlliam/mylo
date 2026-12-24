@@ -4,7 +4,6 @@ import { env } from "@/env";
 import { db } from "@/lib/db";
 import {
   child,
-  chore,
   choreCompletion,
   reward,
   rewardRedemption,
@@ -12,11 +11,16 @@ import {
   parentAccount,
 } from "@/lib/db/schema";
 import { and, desc, eq, gte, inArray, lt } from "drizzle-orm";
-import { choresForChild } from "@/lib/db/child-chores";
+import { choresForChild, familyChores } from "@/lib/db/child-chores";
+import { childStats } from "@/lib/db/stats";
+import { openTeamGoal } from "@/lib/db/team";
+import { grownUps } from "@/lib/family";
 import { ChildType } from "../types/child";
 import { ChoreType, ChoreCompletionType } from "../types/chore";
+import { ParentType } from "../types/parent";
 import { RewardType, RewardRedemptionType } from "../types/reward";
 import { PointTransactionType } from "../types/points";
+import { StatsType, TeamGoalType } from "../types/team";
 
 const HISTORY_LIMIT = 100;
 
@@ -35,7 +39,7 @@ builder.queryType({
       resolve: async (_root, _args, ctx) => {
         if (!ctx.parent) throw new GraphQLError("Not authenticated");
         return db.query.child.findMany({
-          where: and(eq(child.parentId, ctx.parent.user.id), eq(child.isActive, true)),
+          where: and(eq(child.parentId, ctx.parent.familyId), eq(child.isActive, true)),
           orderBy: child.createdAt,
         });
       },
@@ -48,7 +52,7 @@ builder.queryType({
       resolve: async (_root, args, ctx) => {
         if (!ctx.parent) throw new GraphQLError("Not authenticated");
         const result = await db.query.child.findFirst({
-          where: and(eq(child.id, args.id), eq(child.parentId, ctx.parent.user.id)),
+          where: and(eq(child.id, args.id), eq(child.parentId, ctx.parent.familyId)),
         });
         return result ?? null;
       },
@@ -58,11 +62,7 @@ builder.queryType({
       type: [ChoreType],
       resolve: async (_root, _args, ctx) => {
         if (!ctx.parent) throw new GraphQLError("Not authenticated");
-        return db.query.chore.findMany({
-          where: and(eq(chore.parentId, ctx.parent.user.id), eq(chore.isActive, true)),
-          orderBy: chore.createdAt,
-          with: { assignments: true },
-        });
+        return familyChores(ctx.parent.familyId);
       },
     }),
 
@@ -71,7 +71,7 @@ builder.queryType({
       resolve: async (_root, _args, ctx) => {
         if (!ctx.parent) throw new GraphQLError("Not authenticated");
         return db.query.reward.findMany({
-          where: and(eq(reward.parentId, ctx.parent.user.id), eq(reward.isActive, true)),
+          where: and(eq(reward.parentId, ctx.parent.familyId), eq(reward.isActive, true)),
           orderBy: reward.pointCost,
         });
       },
@@ -83,7 +83,7 @@ builder.queryType({
         if (!ctx.parent) throw new GraphQLError("Not authenticated");
         return db.query.choreCompletion.findMany({
           where: and(
-            inArray(choreCompletion.childId, activeChildIds(ctx.parent.user.id)),
+            inArray(choreCompletion.childId, activeChildIds(ctx.parent.familyId)),
             eq(choreCompletion.status, "submitted")
           ),
           with: { chore: true },
@@ -98,7 +98,7 @@ builder.queryType({
         if (!ctx.parent) throw new GraphQLError("Not authenticated");
         return db.query.rewardRedemption.findMany({
           where: and(
-            inArray(rewardRedemption.childId, activeChildIds(ctx.parent.user.id)),
+            inArray(rewardRedemption.childId, activeChildIds(ctx.parent.familyId)),
             eq(rewardRedemption.status, "pending")
           ),
           with: { reward: true },
@@ -117,7 +117,7 @@ builder.queryType({
         if (isNaN(+from) || isNaN(+to)) throw new GraphQLError("Invalid date range");
         return db.query.choreCompletion.findMany({
           where: and(
-            inArray(choreCompletion.childId, activeChildIds(ctx.parent.user.id)),
+            inArray(choreCompletion.childId, activeChildIds(ctx.parent.familyId)),
             gte(choreCompletion.submittedAt, from),
             lt(choreCompletion.submittedAt, to)
           ),
@@ -134,10 +134,10 @@ builder.queryType({
       resolve: async (_root, args, ctx) => {
         if (!ctx.parent) throw new GraphQLError("Not authenticated");
         const c = await db.query.child.findFirst({
-          where: and(eq(child.id, args.childId), eq(child.parentId, ctx.parent.user.id)),
+          where: and(eq(child.id, args.childId), eq(child.parentId, ctx.parent.familyId)),
         });
         if (!c) throw new GraphQLError("Child not found");
-        return choresForChild(c);
+        return (await choresForChild(c)).mine;
       },
     }),
 
@@ -149,11 +149,49 @@ builder.queryType({
         return db.query.pointTransaction.findMany({
           where: and(
             eq(pointTransaction.childId, args.childId),
-            inArray(pointTransaction.childId, activeChildIds(ctx.parent.user.id))
+            inArray(pointTransaction.childId, activeChildIds(ctx.parent.familyId))
           ),
           orderBy: desc(pointTransaction.createdAt),
           limit: HISTORY_LIMIT,
         });
+      },
+    }),
+
+    statsFor: t.field({
+      type: StatsType,
+      args: { childId: t.arg.string({ required: true }) },
+      resolve: async (_root, args, ctx) => {
+        if (!ctx.parent) throw new GraphQLError("Not authenticated");
+        const c = await db.query.child.findFirst({
+          where: and(eq(child.id, args.childId), eq(child.parentId, ctx.parent.familyId)),
+        });
+        if (!c) throw new GraphQLError("Child not found");
+        return childStats(c.id);
+      },
+    }),
+
+    teamGoal: t.field({
+      type: TeamGoalType,
+      nullable: true,
+      resolve: async (_root, _args, ctx) => {
+        if (!ctx.parent) throw new GraphQLError("Not authenticated");
+        return openTeamGoal(ctx.parent.familyId);
+      },
+    }),
+
+    /** For the family link. The grown-up with this id started the family. */
+    familyId: t.string({
+      resolve: (_root, _args, ctx) => {
+        if (!ctx.parent) throw new GraphQLError("Not authenticated");
+        return ctx.parent.familyId;
+      },
+    }),
+
+    grownUps: t.field({
+      type: [ParentType],
+      resolve: async (_root, _args, ctx) => {
+        if (!ctx.parent) throw new GraphQLError("Not authenticated");
+        return grownUps(ctx.parent.familyId);
       },
     }),
 
@@ -200,7 +238,33 @@ builder.queryType({
       type: [ChoreType],
       resolve: async (_root, _args, ctx) => {
         if (!ctx.child) throw new GraphQLError("Not authenticated as child");
-        return choresForChild(ctx.child.child);
+        return (await choresForChild(ctx.child.child)).mine;
+      },
+    }),
+
+    /** Chores this child shares, that a brother or sister has today. */
+    otherTurns: t.field({
+      type: [ChoreType],
+      resolve: async (_root, _args, ctx) => {
+        if (!ctx.child) throw new GraphQLError("Not authenticated as child");
+        return (await choresForChild(ctx.child.child)).theirs;
+      },
+    }),
+
+    myStats: t.field({
+      type: StatsType,
+      resolve: async (_root, _args, ctx) => {
+        if (!ctx.child) throw new GraphQLError("Not authenticated as child");
+        return childStats(ctx.child.child.id);
+      },
+    }),
+
+    myTeamGoal: t.field({
+      type: TeamGoalType,
+      nullable: true,
+      resolve: async (_root, _args, ctx) => {
+        if (!ctx.child) throw new GraphQLError("Not authenticated as child");
+        return openTeamGoal(ctx.child.child.parentId);
       },
     }),
 

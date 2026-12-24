@@ -32,6 +32,7 @@ Listed in `.env.example`, validated in `src/env.ts`. `BETTER_AUTH_SECRET`, `BETT
 - **Children** have no account. `childLogin` sets their own cookie (`src/lib/auth/child.ts`).
 - Both can exist on one device. GraphQL resolvers check `ctx.parent` or `ctx.child` depending on who may call them.
 - Opening `/family` or `/child` locks the parent session on that device (`session.locked`). Then `ctx.parent` is null and `/app` redirects to `/family` until `verifyParentPin`. Only `ctx.session` still knows the parent. A route that reads the session itself must check `locked` too.
+- A family is known by the user id of the parent who started it. Other grown-ups are in `family_member` (`src/lib/family.ts`). Use `ctx.parent.familyId` for all family data, and `ctx.parent.user.id` only for what is personal, like the PIN.
 - PIN boxes are text inputs hidden with CSS on purpose: as password inputs, browsers save the PIN over the real password.
 - Compare PINs with `checkPin` (`src/lib/auth/pin.ts`), it limits wrong guesses.
 
@@ -50,6 +51,14 @@ A new account needs `agreedToTerms: true`, checked in `src/lib/auth/server.ts`. 
 `requiresPhoto` only asks for a photo. A chore can always be finished without one.
 
 Point balances change only inside a transaction together with a `pointTransaction` row.
+
+### Chores, badges and goals
+- `src/lib/chores.ts` knows days (0 is Monday), turns and breaks. Whose turn it is is worked out from the date and `rotationOffset`, nothing is written when it changes. Days and turns follow the server's `TZ`.
+- `choresForChild` (`src/lib/db/child-chores.ts`) decides what a child has today (`mine`) and what a sibling has instead (`theirs`). Ask it, do not filter chores again.
+- A child on a break (`pausedUntil`) has no chores and is left out of turns. The public family link must not show the break.
+- Badges (`src/lib/badges.ts`) and the buddy's growth and hats (`src/lib/buddy.ts`) come from the history in `src/lib/db/stats.ts`. Only what the child wears is stored.
+- A team goal takes points from the children's own balance. `endTeamGoal` gives them back when the goal was not reached. Lock the goal row before the child row.
+- The ready-made lists are in `src/lib/starters.ts`.
 
 ### Kid screens
 - `src/lib/screen.ts` has the `Screen` type, the age stages and the colour looks. `child.screen = null` means "follow the age".

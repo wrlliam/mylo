@@ -2,26 +2,37 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { use, useState } from "react";
+import { use, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { KidScreen, type KidTab } from "@/components/child/KidScreen";
+import { earnedBadges, type Stats } from "@/lib/badges";
+import type { Outfit } from "@/lib/buddy";
 import { gqlFetch, useGql, useGqlMutation, useLockParentArea } from "@/lib/graphql/client";
 import type { Face } from "@/lib/faces";
 import type { Look, Screen } from "@/lib/screen";
-import { CHILD_FIELDS, HISTORY_FIELDS, type Child, type KidChore, type KidReward, type Transaction } from "@/lib/types";
+import {
+  CHILD_FIELDS, HISTORY_FIELDS, KID_CHORE_FIELDS, STATS_FIELDS, TEAM_FIELDS,
+  type Child, type KidChore, type KidReward, type OtherTurn, type TeamGoal, type Transaction,
+} from "@/lib/types";
 
 const KID_QUERY = `query {
   myProfile { parentId ${CHILD_FIELDS} }
-  availableChores { id title description icon pointValue requiresPhoto state }
+  availableChores { ${KID_CHORE_FIELDS} }
+  otherTurns { id title turn }
   availableRewards { id title description icon pointCost pending }
   myPointHistory { ${HISTORY_FIELDS} }
+  myStats { ${STATS_FIELDS} }
+  myTeamGoal { ${TEAM_FIELDS} }
 }`;
 
 type KidData = {
   myProfile: Child & { parentId: string };
   availableChores: KidChore[];
+  otherTurns: OtherTurn[];
   availableRewards: KidReward[];
   myPointHistory: Transaction[];
+  myStats: Stats;
+  myTeamGoal: TeamGoal | null;
 };
 
 async function uploadPhoto(photo: File): Promise<string> {
@@ -32,6 +43,15 @@ async function uploadPhoto(photo: File): Promise<string> {
     throw new Error(json.message);
   }
   return json.data.url;
+}
+
+/** Badges earned since this child last opened the badges page on this device. */
+function useNewBadges(childId: string | undefined, earned: number, looking: boolean) {
+  const key = `mylo-badges-${childId}`;
+  useEffect(() => {
+    if (childId && looking) localStorage.setItem(key, String(earned));
+  }, [childId, looking, key, earned]);
+  return childId && !looking ? Math.max(0, earned - Number(localStorage.getItem(key))) : 0;
 }
 
 export default function ChildPage({ params }: { params: Promise<{ tab?: string[] }> }) {
@@ -47,11 +67,23 @@ export default function ChildPage({ params }: { params: Promise<{ tab?: string[]
     `mutation ($rewardId: String!) { requestRewardRedemption(rewardId: $rewardId) { id } }`
   );
 
-  // Shown at once, until the saved version is back.
-  const [picked, setPicked] = useState<{ look?: Look; face?: Face }>({});
-  const change = useGqlMutation<{ look?: string } & Partial<Face>>(
-    `mutation ($look: String, $iconSeed: String, $iconStyle: String) { updateMyLook(look: $look, iconSeed: $iconSeed, iconStyle: $iconStyle) { id } }`
+  const addToTeam = useGqlMutation<{ id: string; points: number }>(
+    `mutation ($id: String!, $points: Int!) { addToTeamGoal(id: $id, points: $points) }`
   );
+  const setGoal = useGqlMutation<{ rewardId: string | null }>(`mutation ($rewardId: String) { setMyGoal(rewardId: $rewardId) }`);
+  const newBadges = useNewBadges(data?.myProfile.id, data ? earnedBadges(data.myStats).length : 0, tab === "badges");
+
+  // Shown at once, until the saved version is back.
+  const [picked, setPicked] = useState<{ look?: Look; me?: Partial<Face & Outfit> }>({});
+  const change = useGqlMutation<{ look?: string } & Partial<Face & Outfit>>(
+    `mutation ($look: String, $iconSeed: String, $iconStyle: String, $buddyHat: String, $buddyItem: String) {
+      updateMyLook(look: $look, iconSeed: $iconSeed, iconStyle: $iconStyle, buddyHat: $buddyHat, buddyItem: $buddyItem) { id }
+    }`
+  );
+  const changeMe = (part: Partial<Face & Outfit>) => {
+    setPicked((p) => ({ ...p, me: { ...p.me, ...part } }));
+    change.mutate(part, settle);
+  };
   const settle = { onSettled: () => setPicked({}) };
 
   if (error) return <p className="grid h-dvh place-items-center text-secondary">Could not load your chores. Try again in a moment</p>;
@@ -61,25 +93,29 @@ export default function ChildPage({ params }: { params: Promise<{ tab?: string[]
   return (
     <div className="h-dvh">
       <KidScreen
-        child={{ ...child, ...picked.face }}
+        child={{ ...child, ...picked.me }}
         screen={{ ...(JSON.parse(child.screen) as Screen), ...picked.look }}
         chores={data.availableChores}
         rewards={data.availableRewards}
         history={data.myPointHistory}
+        others={data.otherTurns}
+        stats={data.myStats}
+        newBadges={newBadges}
+        team={data.myTeamGoal}
         tab={tab}
         onTab={(t) => router.push(t === "chores" ? "/child" : `/child/${t}`)}
         onDone={async (chore, photo) =>
           submit.mutateAsync({ choreId: chore.id, photoUrl: photo && (await uploadPhoto(photo)) })
         }
         onRedeem={(reward) => redeem.mutateAsync({ rewardId: reward.id })}
+        onGoal={(rewardId) => setGoal.mutate({ rewardId })}
+        onTeam={(points) => addToTeam.mutateAsync({ id: data.myTeamGoal!.id, points })}
         onLook={(look) => {
           setPicked((p) => ({ ...p, look }));
           change.mutate({ look: JSON.stringify(look) }, settle);
         }}
-        onFace={(face) => {
-          setPicked((p) => ({ ...p, face }));
-          change.mutate(face, settle);
-        }}
+        onFace={changeMe}
+        onWear={changeMe}
         onExit={async () => {
           await gqlFetch(`mutation { childLogout }`);
           queryClient.clear(); // the next child must not see this one's data

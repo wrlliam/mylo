@@ -4,7 +4,7 @@ import { MAX_PHOTO_BYTES, isPhotoType, savePhoto } from "@/lib/photos";
 
 export async function POST(request: Request) {
   const { child, parent } = await createContext(request);
-  const familyId = child?.child.parentId ?? parent?.user.id;
+  const familyId = child?.child.parentId ?? parent?.familyId;
   if (!familyId) return NextResponse.json({ ok: false, message: "Not signed in" }, { status: 401 });
 
   const type = request.headers.get("content-type") ?? "";

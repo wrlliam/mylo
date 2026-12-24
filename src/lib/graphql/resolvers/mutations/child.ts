@@ -8,8 +8,11 @@ import {
   rewardRedemption,
   pointTransaction,
 } from "@/lib/db/schema";
-import { and, count, eq, gte, ne, sql, sum } from "drizzle-orm";
+import { and, count, eq, gte, ne, sql } from "drizzle-orm";
+import { unlocked } from "@/lib/buddy";
 import { choresForChild } from "@/lib/db/child-chores";
+import { childStats } from "@/lib/db/stats";
+import { heldPoints } from "@/lib/db/team";
 import { FACE_SEEDS, FACE_STYLES } from "@/lib/faces";
 import { isFamilyPhotoUrl } from "@/lib/photos";
 import { lookSchema, resolveScreen } from "@/lib/screen-schema";
@@ -21,7 +24,13 @@ builder.mutationFields((t) => ({
   /** The child's own page. `look` is a JSON string. */
   updateMyLook: t.field({
     type: ChildType,
-    args: { look: t.arg.string(), iconSeed: t.arg.string(), iconStyle: t.arg.string() },
+    args: {
+      look: t.arg.string(),
+      iconSeed: t.arg.string(),
+      iconStyle: t.arg.string(),
+      buddyHat: t.arg.string(),
+      buddyItem: t.arg.string(),
+    },
     resolve: async (_root, args, ctx) => {
       if (!ctx.child) throw new GraphQLError("Not authenticated as child");
       const c = ctx.child.child;
@@ -40,9 +49,37 @@ builder.mutationFields((t) => ({
         updates.iconSeed = args.iconSeed;
         updates.iconStyle = args.iconStyle;
       }
+      if (args.buddyHat || args.buddyItem) {
+        const own = unlocked((await childStats(c.id)).chores);
+        for (const [column, kind] of [["buddyHat", "hat"], ["buddyItem", "item"]] as const) {
+          const choice = args[column];
+          if (!choice) continue;
+          if (choice !== "none" && !own.some((w) => w.id === choice && w.kind === kind)) {
+            throw new GraphQLError("Your buddy does not have that yet");
+          }
+          updates[column] = choice;
+        }
+      }
       if (Object.keys(updates).length === 0) return c;
       const [updated] = await db.update(child).set(updates).where(eq(child.id, c.id)).returning();
       return updated;
+    },
+  }),
+
+  /** Without a reward, back to saving for the nearest one. */
+  setMyGoal: t.boolean({
+    args: { rewardId: t.arg.string() },
+    resolve: async (_root, { rewardId }, ctx) => {
+      if (!ctx.child) throw new GraphQLError("Not authenticated as child");
+      const c = ctx.child.child;
+      if (rewardId) {
+        const found = await db.query.reward.findFirst({
+          where: and(eq(reward.id, rewardId), eq(reward.parentId, c.parentId), eq(reward.isActive, true)),
+        });
+        if (!found) throw new GraphQLError("Reward not found");
+      }
+      await db.update(child).set({ goalRewardId: rewardId ?? null }).where(eq(child.id, c.id));
+      return true;
     },
   }),
 
@@ -61,7 +98,7 @@ builder.mutationFields((t) => ({
       return db.transaction(async (tx) => {
         // Locking the child makes a double tap wait its turn, then fail the state check.
         await tx.select({ id: child.id }).from(child).where(eq(child.id, c.id)).for("update");
-        const choreRecord = (await choresForChild(c, tx)).find((ch) => ch.id === args.choreId);
+        const choreRecord = (await choresForChild(c, tx)).mine.find((ch) => ch.id === args.choreId);
         if (!choreRecord) throw new GraphQLError("Chore not found");
         if (choreRecord.state === "waiting" || choreRecord.state === "done") {
           throw new GraphQLError("You already did this one");
@@ -114,12 +151,7 @@ builder.mutationFields((t) => ({
       });
       if (!rewardRecord) throw new GraphQLError("Reward not found");
 
-      // Points promised to other requests a parent has not answered yet are not spendable.
-      const [{ held }] = await db
-        .select({ held: sum(rewardRedemption.pointsSpent) })
-        .from(rewardRedemption)
-        .where(and(eq(rewardRedemption.childId, c.id), eq(rewardRedemption.status, "pending")));
-      if (c.pointBalance - Number(held ?? 0) < rewardRecord.pointCost) {
+      if (c.pointBalance - (await heldPoints(c.id)) < rewardRecord.pointCost) {
         throw new GraphQLError("Not enough points yet");
       }
 

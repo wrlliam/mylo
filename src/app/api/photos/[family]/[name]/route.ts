@@ -5,7 +5,7 @@ import { loadPhoto } from "@/lib/photos";
 export async function GET(request: Request, { params }: { params: Promise<{ family: string; name: string }> }) {
   const { family, name } = await params;
   const { child, parent } = await createContext(request);
-  const allowed = parent?.user.id === family || child?.child.parentId === family;
+  const allowed = parent?.familyId === family || child?.child.parentId === family;
   const photo = allowed ? await loadPhoto(family, name) : null;
   if (!photo) return NextResponse.json({ ok: false, message: "Photo not found" }, { status: 404 });
 

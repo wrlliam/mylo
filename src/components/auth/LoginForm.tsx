@@ -12,7 +12,8 @@ import { emailRegex } from "@/lib/utils";
 import { AuthShell } from "./AuthShell";
 import { PasswordField, isStrongPassword } from "./PasswordField";
 
-export function LoginForm({ startNew }: { startNew?: boolean }) {
+/** `next` is where to go once signed in. */
+export function LoginForm({ startNew, next }: { startNew: boolean; next: string }) {
   const router = useRouter();
   const { data: session } = authClient.useSession();
   const [mode, setMode] = useState<"signin" | "signup">(startNew ? "signup" : "signin");
@@ -24,8 +25,8 @@ export function LoginForm({ startNew }: { startNew?: boolean }) {
   const isNew = mode === "signup";
 
   useEffect(() => {
-    if (session) router.replace("/app");
-  }, [session, router]);
+    if (session) router.replace(next);
+  }, [session, router, next]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -39,7 +40,7 @@ export function LoginForm({ startNew }: { startNew?: boolean }) {
       toast.error(error.message ?? "That did not work. Try again");
       setBusy(false);
     } else {
-      router.replace("/app");
+      router.replace(next);
     }
   }
 
@@ -52,8 +53,8 @@ export function LoginForm({ startNew }: { startNew?: boolean }) {
 
   return (
     <AuthShell
-      title={isNew ? "Set up your family" : "Sign in"}
-      description={isNew ? "One account for the parents. Kids do not need an email" : "To your family's chore chart"}
+      title={next !== "/app" ? "Join the family" : isNew ? "Set up your family" : "Sign in"}
+      description={isNew ? "For grown-ups. Kids do not need an email" : "To your family's chore chart"}
     >
       <Segmented
         label="Sign in or create an account"

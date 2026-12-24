@@ -9,18 +9,20 @@ import { Scene } from "@/components/child/Scene";
 import { Button } from "@/components/ui/button";
 import { Segmented, Select, SwitchRow } from "@/components/ui/controls";
 import { Field, Input } from "@/components/ui/input";
+import type { Stats } from "@/lib/badges";
+import type { Outfit } from "@/lib/buddy";
 import type { Face } from "@/lib/faces";
 import { useGqlMutation } from "@/lib/graphql/client";
 import { SAMPLE_CHORES, SAMPLE_REWARDS } from "@/lib/samples";
 import { BLOCKS, LOOKS, STAGES, SYMBOLS, inkOn, stageForAge, type Block, type Screen } from "@/lib/screen";
-import type { Child, KidChore, KidReward, Transaction } from "@/lib/types";
+import type { Child, KidChore, KidReward, TeamGoal, Transaction } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { ChildHeader } from "./ChildHeader";
 
 const BLOCK_INFO: Record<Block, { label: string; hint: string }> = {
   buddy: { label: "Buddy", hint: "Their face, says what is left. Tap it" },
   week: { label: "Sticker chart", hint: "A sticker for every good day" },
-  goal: { label: "Saving up", hint: "How close the next reward is" },
+  goal: { label: "Saving up", hint: "The reward they picked, or the next one" },
   chores: { label: "Chores", hint: "Always there" },
 };
 
@@ -67,7 +69,17 @@ function Colour({ label, value, onChange }: { label: string; value: string; onCh
   );
 }
 
-function BlockList({ blocks: all, onChange: save }: { blocks: Block[]; onChange: (blocks: Block[]) => void }) {
+function BlockList({
+  blocks: all,
+  onChange: save,
+  grows,
+  onGrows,
+}: {
+  blocks: Block[];
+  onChange: (blocks: Block[]) => void;
+  grows: boolean;
+  onGrows: (grows: boolean) => void;
+}) {
   // The buddy always stands in the picture at the top, so it can be off but not lower down.
   const buddy = all.includes("buddy");
   const blocks = all.filter((b) => b !== "buddy");
@@ -80,11 +92,18 @@ function BlockList({ blocks: all, onChange: save }: { blocks: Block[]; onChange:
   const hidden = BLOCKS.filter((b) => b !== "buddy" && !blocks.includes(b));
   return (
     <div className="grid gap-2">
-      <div className="mb-2">
+      <div className="mb-2 grid gap-4">
         <SwitchRow
           {...BLOCK_INFO.buddy}
           checked={buddy}
           onCheckedChange={(on) => save(on ? ["buddy", ...blocks] : blocks)}
+        />
+        <SwitchRow
+          label="Buddy grows"
+          hint={buddy ? "Gets bigger and earns hats as chores add up" : "Turn the buddy on first"}
+          disabled={!buddy}
+          checked={buddy && grows}
+          onCheckedChange={onGrows}
         />
       </div>
       <Reorder.Group axis="y" values={blocks} onReorder={onChange} className="grid gap-2">
@@ -130,16 +149,20 @@ export function ScreenEditor({
   chores,
   rewards,
   history,
+  stats,
+  team,
 }: {
   child: Child;
   chores: KidChore[];
   rewards: KidReward[];
   history: Transaction[];
+  stats: Stats;
+  team: TeamGoal | null;
 }) {
   const [saved, setSaved] = useState(child.screen);
   const [screen, setScreen] = useState<Screen>(() => JSON.parse(child.screen));
   const [section, setSection] = useState<(typeof SECTIONS)[number]["value"]>("look");
-  const [face, setFace] = useState<Face>(); // picked in the preview, not sent either
+  const [me, setMe] = useState<Partial<Face & Outfit & Pick<Child, "goalRewardId">>>({}); // picked in the preview, not sent either
   const [device, setDevice] = useState<"phone" | "tablet">("tablet");
   const [tab, setTab] = useState<KidTab>("chores");
   const [tried, setTried] = useState<string[]>([]); // chores ticked in the preview, never sent anywhere
@@ -323,10 +346,16 @@ export function ScreenEditor({
                 </Choice>
               </Group>
               <Group title="On the first page">
-                <BlockList blocks={screen.blocks} onChange={(b) => set("blocks", b)} />
+                <BlockList
+                  blocks={screen.blocks}
+                  onChange={(b) => set("blocks", b)}
+                  grows={screen.buddyGrows}
+                  onGrows={(v) => set("buddyGrows", v)}
+                />
               </Group>
               <Group title="Other pages">
                 <SwitchRow label="Rewards" hint="Let them spend points themselves" checked={screen.rewards} onCheckedChange={(v) => set("rewards", v)} />
+                <SwitchRow label="Badges" hint="What they collect, like 10 chores or a full week" checked={screen.badges} onCheckedChange={(v) => set("badges", v)} />
                 <SwitchRow label="History" hint="Every point in and out" checked={screen.history} onCheckedChange={(v) => set("history", v)} />
                 <SwitchRow
                   label="My look"
@@ -395,17 +424,22 @@ export function ScreenEditor({
             )}
           >
             <KidScreen
-              child={{ ...child, ...face }}
+              child={{ ...child, ...me }}
               screen={screen}
               chores={previewChores}
               rewards={rewards.length ? rewards : SAMPLE_REWARDS}
               history={history}
+              stats={stats}
+              team={team}
               tab={tab}
               onTab={setTab}
               onDone={(chore) => setTried((t) => [...t, chore.id])}
               onRedeem={() => {}}
+              onGoal={(goalRewardId) => setMe((m) => ({ ...m, goalRewardId }))}
+              onTeam={() => {}}
               onLook={(look) => setScreen((s) => ({ ...s, ...look }))}
-              onFace={setFace}
+              onFace={(face) => setMe((m) => ({ ...m, ...face }))}
+              onWear={(outfit) => setMe((m) => ({ ...m, ...outfit }))}
             />
           </div>
         </div>

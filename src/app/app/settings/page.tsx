@@ -5,7 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useTheme } from "next-themes";
 import { useRouter } from "next/navigation";
 import { useSyncExternalStore, type ReactNode } from "react";
-import { toast } from "sonner";
+import { GrownUps, copyLink, type GrownUp } from "@/components/app/GrownUps";
 import { PageHeader } from "@/components/app/page";
 import { ParentPinForm } from "@/components/app/ParentPinForm";
 import { LegalLinks } from "@/components/legal-links";
@@ -51,8 +51,10 @@ export default function SettingsPage() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const { data: session } = authClient.useSession();
-  const { data } = useGql<{ parentPinStatus: boolean }>(`query { parentPinStatus }`);
-  const link = session ? `${window.location.origin}/family?p=${session.user.id}` : "";
+  const { data } = useGql<{ parentPinStatus: boolean; familyId: string; grownUps: GrownUp[] }>(
+    `query { parentPinStatus familyId grownUps { id name email } }`
+  );
+  const link = data ? `${window.location.origin}/family?p=${data.familyId}` : "";
 
   return (
     <>
@@ -65,12 +67,7 @@ export default function SettingsPage() {
           <Input readOnly value={link} aria-label="Family link" className="font-mono" onFocus={(e) => e.target.select()} />
           <Button
             variant="outline"
-            onClick={() =>
-              navigator.clipboard.writeText(link).then(
-                () => toast.success("Link copied"),
-                () => toast.error("Could not copy. Select the link and copy it by hand")
-              )
-            }
+            onClick={() => copyLink(link)}
           >
             <CopyIcon />
             Copy
@@ -82,6 +79,12 @@ export default function SettingsPage() {
             </a>
           </Button>
         </div>
+      </Setting>
+      <Setting
+        title="Grown-ups"
+        description="A second parent or a carer signs in with their own account and PIN, and looks after the same children."
+      >
+        {data && session && <GrownUps list={data.grownUps} me={session.user.id} />}
       </Setting>
       <Setting title="Parent PIN" description="The kids' screen asks for it before going to the parent area on this device.">
         {data && <ParentPinForm hasPin={data.parentPinStatus} action="Change PIN" />}

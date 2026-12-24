@@ -1,4 +1,4 @@
-import { relations } from "drizzle-orm";
+import { relations, sql } from "drizzle-orm";
 import {
   pgTable,
   pgEnum,
@@ -7,6 +7,8 @@ import {
   boolean,
   integer,
   jsonb,
+  date,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 
 // ─── Enums ───────────────────────────────────────────────────────────────────
@@ -41,6 +43,7 @@ export const transactionRefTypeEnum = pgEnum("transaction_ref_type", [
   "chore",
   "reward",
   "manual",
+  "team",
 ]);
 
 // ─── Parent Account ───────────────────────────────────────────────────────────
@@ -85,6 +88,13 @@ export const child = pgTable("child", {
   screen: jsonb("screen"),
   // What the child picked on their own look page. null = nothing.
   look: jsonb("look"),
+  // What the buddy wears (see lib/buddy.ts). null = the newest thing it earned, "none" = nothing.
+  buddyHat: text("buddy_hat"),
+  buddyItem: text("buddy_item"),
+  // No chores before this day.
+  pausedUntil: date("paused_until"),
+  // The reward they are saving for. null = the nearest one.
+  goalRewardId: text("goal_reward_id").references(() => reward.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -150,6 +160,15 @@ export const chore = pgTable("chore", {
   recurringType: recurringTypeEnum("recurring_type").notNull().default("none"),
   recurringDayOfWeek: integer("recurring_day_of_week"),
   recurringDayOfMonth: integer("recurring_day_of_month"),
+  // For daily chores, 0 = Monday. null = every day.
+  days: integer("days").array(),
+  // "day" | "week" | "month": how long one child has it before the next one does. null = no turns.
+  rotation: text("rotation"),
+  // Moves the turns along, so the parent decides whose it is now.
+  rotationOffset: integer("rotation_offset").notNull().default(0),
+  // "morning" | "afternoon" | "evening". null = any time.
+  partOfDay: text("part_of_day"),
+  timerMinutes: integer("timer_minutes"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -315,6 +334,56 @@ export const pointTransactionRelations = relations(pointTransaction, ({ one }) =
     references: [child.id],
   }),
 }));
+
+// ─── Team Goal ────────────────────────────────────────────────────────────────
+
+/** Something the children save for together. What they put in are pointTransactions with referenceType "team". */
+export const teamGoal = pgTable(
+  "team_goal",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    parentId: text("parent_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    icon: text("icon"),
+    target: integer("target").notNull(),
+    endedAt: timestamp("ended_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("one_team_goal_at_a_time").on(t.parentId).where(sql`${t.endedAt} is null`)]
+);
+
+export type TeamGoalSelect = typeof teamGoal.$inferSelect;
+
+// ─── Other grown-ups ──────────────────────────────────────────────────────────
+
+// A family is known by the user id of the parent who started it: that is every `parentId` in this file.
+/** Someone else who looks after that family. */
+export const familyMember = pgTable("family_member", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  familyId: text("family_id")
+    .notNull()
+    .references(() => user.id, { onDelete: "cascade" }),
+  joinedAt: timestamp("joined_at").notNull().defaultNow(),
+});
+
+export const familyMemberRelations = relations(familyMember, ({ one }) => ({
+  user: one(user, { fields: [familyMember.userId], references: [user.id] }),
+}));
+
+/** The one open invite of a family. It is gone once somebody used it. */
+export const familyInvite = pgTable("family_invite", {
+  familyId: text("family_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  codeHash: text("code_hash").notNull().unique(),
+  expiresAt: timestamp("expires_at").notNull(),
+});
 
 // ─── Better-Auth Tables ───────────────────────────────────────────────────────
 

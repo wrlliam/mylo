@@ -1,16 +1,18 @@
 "use client";
 
 import { useState } from "react";
-import { KidAvatar } from "@/components/kid-avatar";
 import { Button } from "@/components/ui/button";
-import { Segmented, SwitchRow } from "@/components/ui/controls";
+import { Segmented, Select, SwitchRow } from "@/components/ui/controls";
 import { Modal } from "@/components/ui/dialog";
 import { Field, Input } from "@/components/ui/input";
+import { DAYS, PARTS } from "@/lib/chores";
 import { useGqlMutation } from "@/lib/graphql/client";
 import type { Child, Chore } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { ChildPicker } from "./ChildPicker";
 import { EmojiField } from "./EmojiField";
 
+const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6];
 const PICKS = ["🛏️", "🧸", "🍽️", "🪥", "🐶", "🧺", "🗑️", "🌱", "📚"];
 
 /** Adds a chore, or edits one when `chore` is given. Mount it fresh each time it opens. */
@@ -26,6 +28,13 @@ export function ChoreDialog({ chore, childList, onClose }: { chore?: Chore; chil
   const [maxAge, setMaxAge] = useState(String(chore?.maxAge || 18));
   const [requiresPhoto, setRequiresPhoto] = useState(chore?.requiresPhoto ?? false);
   const [autoComplete, setAutoComplete] = useState(chore?.autoComplete ?? false);
+  const [days, setDays] = useState(chore?.days.length ? chore.days : EVERY_DAY);
+  const [partOfDay, setPartOfDay] = useState<string>(chore?.partOfDay ?? "any");
+  const [turns, setTurns] = useState(!!chore?.rotation);
+  const [swap, setSwap] = useState<"day" | "week">(chore?.rotation === "week" ? "week" : "day");
+  const [turnChildId, setTurnChildId] = useState(chore?.turnChildId ?? "");
+  const [timed, setTimed] = useState(!!chore?.timerMinutes);
+  const [minutes, setMinutes] = useState(String(chore?.timerMinutes || 2));
   const save = useGqlMutation<{ id?: string; input: Record<string, unknown> }>(
     chore
       ? `mutation ($id: String!, $input: UpdateChoreInput!) { updateChore(id: $id, input: $input) { id } }`
@@ -33,6 +42,15 @@ export function ChoreDialog({ chore, childList, onClose }: { chore?: Chore; chil
     chore ? "Saved" : "Chore added"
   );
   const nobody = assignmentType === "specific" && assigned.length === 0;
+  const kids = childList.filter((c) =>
+    assignmentType === "specific"
+      ? assigned.includes(c.id)
+      : assignmentType === "all" || (c.age >= Number(minAge) && c.age <= Number(maxAge))
+  );
+  const canTakeTurns = recurringType !== "none" && kids.length > 1;
+  // A daily chore can move on every day or every week, the others once each time they come back.
+  const rotation = !turns || !canTakeTurns ? "" : recurringType === "daily" ? swap : recurringType === "weekly" ? "week" : "month";
+  const first = kids.some((c) => c.id === turnChildId) ? turnChildId : (kids[0]?.id ?? "");
 
   return (
     <Modal open onOpenChange={(o) => !o && onClose()} title={chore ? "Edit chore" : "Add a chore"}>
@@ -46,6 +64,11 @@ export function ChoreDialog({ chore, childList, onClose }: { chore?: Chore; chil
             icon,
             pointValue: Number(points),
             recurringType,
+            days: recurringType === "daily" ? days : [],
+            partOfDay: partOfDay === "any" ? "" : partOfDay,
+            rotation,
+            turnChildId: rotation ? first : undefined,
+            timerMinutes: timed ? Number(minutes) : 0,
             assignmentType,
             assignedChildIds: assignmentType === "specific" ? assigned : [],
             minAge: assignmentType === "age_range" ? Number(minAge) : undefined,
@@ -83,6 +106,37 @@ export function ChoreDialog({ chore, childList, onClose }: { chore?: Chore; chil
               { value: "monthly", label: "Monthly" },
             ]}
           />
+          {recurringType === "daily" && (
+            <div role="group" aria-label="On these days" className="grid grid-cols-7 gap-1.5">
+              {DAYS.map((day, i) => {
+                const on = days.includes(i);
+                return (
+                  <button
+                    key={day}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => setDays(on ? days.filter((d) => d !== i) : [...days, i])}
+                    className={cn(
+                      "h-9 rounded-lg border text-[13px] transition-colors hover:bg-raised",
+                      on ? "border-primary bg-raised font-medium" : "text-muted"
+                    )}
+                  >
+                    {day}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <div className="grid gap-2">
+          <span className="text-sm font-medium">Time of day</span>
+          <Segmented
+            label="Time of day"
+            value={partOfDay}
+            onValueChange={setPartOfDay}
+            options={[{ value: "any", label: "Any" }, ...PARTS.map((p) => ({ value: p.id as string, label: p.label }))]}
+          />
         </div>
 
         <div className="grid gap-3">
@@ -98,26 +152,7 @@ export function ChoreDialog({ chore, childList, onClose }: { chore?: Chore; chil
             ]}
           />
           {assignmentType === "specific" && (
-            <div className="flex flex-wrap gap-2">
-              {childList.map((c) => {
-                const on = assigned.includes(c.id);
-                return (
-                  <button
-                    key={c.id}
-                    type="button"
-                    aria-pressed={on}
-                    onClick={() => setAssigned(on ? assigned.filter((id) => id !== c.id) : [...assigned, c.id])}
-                    className={cn(
-                      "flex h-9 items-center gap-2 rounded-lg border pr-3 pl-1.5 text-sm transition-colors hover:bg-raised",
-                      on && "border-primary bg-raised"
-                    )}
-                  >
-                    <KidAvatar child={c} className="size-6 rounded-md" />
-                    {c.name}
-                  </button>
-                );
-              })}
-            </div>
+            <ChildPicker childList={childList} value={assigned} onChange={setAssigned} />
           )}
           {assignmentType === "age_range" && (
             <div className="grid grid-cols-2 gap-4">
@@ -129,9 +164,45 @@ export function ChoreDialog({ chore, childList, onClose }: { chore?: Chore; chil
               </Field>
             </div>
           )}
+          {canTakeTurns && (
+            <SwitchRow label="Take turns" hint="One child has it at a time" checked={turns} onCheckedChange={setTurns} />
+          )}
+          {rotation && (
+            <div className={cn("grid gap-4", recurringType === "daily" && "grid-cols-2")}>
+              {recurringType === "daily" && (
+                <div className="grid content-start gap-2 text-sm">
+                  <span className="font-medium">Next child</span>
+                  <Select
+                    label="Next child"
+                    value={swap}
+                    onValueChange={setSwap}
+                    options={[
+                      { value: "day", label: "Every day" },
+                      { value: "week", label: "Every week" },
+                    ]}
+                  />
+                </div>
+              )}
+              <div className="grid content-start gap-2 text-sm">
+                <span className="font-medium">Whose turn is it now</span>
+                <Select
+                  label="Whose turn is it now"
+                  value={first}
+                  onValueChange={setTurnChildId}
+                  options={kids.map((c) => ({ value: c.id, label: c.name }))}
+                />
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="grid gap-4">
+          <SwitchRow label="Timer" hint="A countdown on their screen, like 2 minutes for teeth" checked={timed} onCheckedChange={setTimed} />
+          {timed && (
+            <Field label="Minutes" className="w-24">
+              <Input type="number" min={1} max={180} required value={minutes} onChange={(e) => setMinutes(e.target.value)} />
+            </Field>
+          )}
           <SwitchRow
             label="Ask for a photo"
             hint="They can still finish without one"
@@ -146,7 +217,7 @@ export function ChoreDialog({ chore, childList, onClose }: { chore?: Chore; chil
           />
         </div>
 
-        <Button type="submit" disabled={!title.trim() || nobody || save.isPending}>
+        <Button type="submit" disabled={!title.trim() || nobody || (recurringType === "daily" && days.length === 0) || save.isPending}>
           {chore ? "Save" : "Add chore"}
         </Button>
       </form>

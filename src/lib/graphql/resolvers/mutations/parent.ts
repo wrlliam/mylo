@@ -12,13 +12,16 @@ import {
   pointTransaction,
   parentAccount,
 } from "@/lib/db/schema";
-import { and, eq, gte, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, sql } from "drizzle-orm";
 import { checkPin, hashPin } from "@/lib/auth/pin";
+import { PARTS, isoDay } from "@/lib/chores";
+import { giveTurn } from "@/lib/db/child-chores";
 import { postIdea } from "@/lib/ideas";
 import { ChildType } from "../../types/child";
 import { ChoreType, ChoreCompletionType } from "../../types/chore";
 import { RewardType, RewardRedemptionType } from "../../types/reward";
 import { screenSchema } from "@/lib/screen-schema";
+import { STARTERS } from "@/lib/starters";
 
 // ─── Child Mutations ──────────────────────────────────────────────────────────
 
@@ -60,6 +63,11 @@ const CreateChoreInput = builder.inputType("CreateChoreInput", {
     recurringType: t.string(),
     recurringDayOfWeek: t.int(),
     recurringDayOfMonth: t.int(),
+    days: t.intList(),
+    rotation: t.string(),
+    turnChildId: t.string(),
+    partOfDay: t.string(),
+    timerMinutes: t.int(),
     assignedChildIds: t.stringList(),
   }),
 });
@@ -78,10 +86,39 @@ const UpdateChoreInput = builder.inputType("UpdateChoreInput", {
     recurringType: t.string(),
     recurringDayOfWeek: t.int(),
     recurringDayOfMonth: t.int(),
+    days: t.intList(),
+    rotation: t.string(),
+    turnChildId: t.string(),
+    partOfDay: t.string(),
+    timerMinutes: t.int(),
     assignedChildIds: t.stringList(),
     isActive: t.boolean(),
   }),
 });
+
+const MAX_TIMER_MINUTES = 180;
+
+/** When a chore is on and whose it is. What is left out stays as it is; an empty list, "" or 0 clears it. */
+function schedule(input: {
+  days?: number[] | null;
+  rotation?: string | null;
+  partOfDay?: string | null;
+  timerMinutes?: number | null;
+}): Partial<typeof chore.$inferInsert> {
+  const updates: Partial<typeof chore.$inferInsert> = {};
+  if (input.days) {
+    const days = [0, 1, 2, 3, 4, 5, 6].filter((d) => input.days!.includes(d));
+    updates.days = days.length > 0 && days.length < 7 ? days : null;
+  }
+  if (typeof input.rotation === "string") {
+    updates.rotation = ["day", "week", "month"].includes(input.rotation) ? input.rotation : null;
+  }
+  if (typeof input.partOfDay === "string") updates.partOfDay = PARTS.find((p) => p.id === input.partOfDay)?.id ?? null;
+  if (typeof input.timerMinutes === "number") {
+    updates.timerMinutes = input.timerMinutes > 0 ? Math.min(input.timerMinutes, MAX_TIMER_MINUTES) : null;
+  }
+  return updates;
+}
 
 // ─── Reward Mutations ─────────────────────────────────────────────────────────
 
@@ -128,7 +165,7 @@ builder.mutationFields((t) => ({
       const [newChild] = await db
         .insert(child)
         .values({
-          parentId: ctx.parent.user.id,
+          parentId: ctx.parent.familyId,
           name,
           age: age ?? null,
           iconSeed: iconSeed ?? crypto.randomUUID().slice(0, 8),
@@ -161,7 +198,7 @@ builder.mutationFields((t) => ({
       const [updated] = await db
         .update(child)
         .set(updates)
-        .where(and(eq(child.id, args.id), eq(child.parentId, ctx.parent.user.id)))
+        .where(and(eq(child.id, args.id), eq(child.parentId, ctx.parent.familyId)))
         .returning();
       if (!updated) throw new GraphQLError("Child not found");
       return updated;
@@ -183,10 +220,26 @@ builder.mutationFields((t) => ({
       const [updated] = await db
         .update(child)
         .set({ screen, look: null }) // the parent just saw and saved the look as it is, so it wins until the child changes it
-        .where(and(eq(child.id, args.id), eq(child.parentId, ctx.parent.user.id)))
+        .where(and(eq(child.id, args.id), eq(child.parentId, ctx.parent.familyId)))
         .returning();
       if (!updated) throw new GraphQLError("Child not found");
       return updated;
+    },
+  }),
+
+  /** Holiday mode. `until` is the day chores come back, like "2026-12-24". Without it they are back now. */
+  pauseChores: t.boolean({
+    args: { childIds: t.arg.stringList({ required: true }), until: t.arg.string() },
+    resolve: async (_root, { childIds, until }, ctx) => {
+      if (!ctx.parent) throw new GraphQLError("Not authenticated");
+      if (until && (!/^\d{4}-\d\d-\d\d$/.test(until) || isNaN(Date.parse(until)) || until <= isoDay())) {
+        throw new GraphQLError("Pick a day after today");
+      }
+      await db
+        .update(child)
+        .set({ pausedUntil: until ?? null })
+        .where(and(inArray(child.id, childIds), eq(child.parentId, ctx.parent.familyId)));
+      return true;
     },
   }),
 
@@ -197,7 +250,7 @@ builder.mutationFields((t) => ({
       await db
         .update(child)
         .set({ isActive: false })
-        .where(and(eq(child.id, args.id), eq(child.parentId, ctx.parent.user.id)));
+        .where(and(eq(child.id, args.id), eq(child.parentId, ctx.parent.familyId)));
       return true;
     },
   }),
@@ -212,7 +265,7 @@ builder.mutationFields((t) => ({
       const [newChore] = await db
         .insert(chore)
         .values({
-          parentId: ctx.parent.user.id,
+          parentId: ctx.parent.familyId,
           title: rest.title,
           description: rest.description ?? null,
           icon: rest.icon ?? null,
@@ -225,6 +278,7 @@ builder.mutationFields((t) => ({
           recurringType: (recurringType as "none" | "daily" | "weekly" | "monthly") ?? "none",
           recurringDayOfWeek: rest.recurringDayOfWeek ?? null,
           recurringDayOfMonth: rest.recurringDayOfMonth ?? null,
+          ...schedule(rest),
         })
         .returning();
 
@@ -233,6 +287,7 @@ builder.mutationFields((t) => ({
           assignedChildIds.map((childId) => ({ choreId: newChore.id, childId }))
         );
       }
+      if (rest.turnChildId) await giveTurn(ctx.parent.familyId, newChore.id, rest.turnChildId);
       return newChore;
     },
   }),
@@ -246,7 +301,7 @@ builder.mutationFields((t) => ({
     resolve: async (_root, args, ctx) => {
       if (!ctx.parent) throw new GraphQLError("Not authenticated");
       const { assignedChildIds, assignmentType, recurringType, isActive, ...rest } = args.input;
-      const updates: Partial<typeof chore.$inferInsert> = {};
+      const updates = schedule(rest);
       if (rest.title !== null && rest.title !== undefined) updates.title = rest.title;
       if (rest.description !== null && rest.description !== undefined) updates.description = rest.description;
       if (rest.icon !== null && rest.icon !== undefined) updates.icon = rest.icon;
@@ -264,7 +319,7 @@ builder.mutationFields((t) => ({
       const [updated] = await db
         .update(chore)
         .set(updates)
-        .where(and(eq(chore.id, args.id), eq(chore.parentId, ctx.parent.user.id)))
+        .where(and(eq(chore.id, args.id), eq(chore.parentId, ctx.parent.familyId)))
         .returning();
       if (!updated) throw new GraphQLError("Chore not found");
 
@@ -276,7 +331,55 @@ builder.mutationFields((t) => ({
           );
         }
       }
+      if (rest.turnChildId) await giveTurn(ctx.parent.familyId, args.id, rest.turnChildId);
       return updated;
+    },
+  }),
+
+  /** Adds the ticked chores and rewards from lib/starters.ts. The chores are for `childIds`, or everyone if there are no children yet. */
+  addStarters: t.boolean({
+    args: { ids: t.arg.stringList({ required: true }), childIds: t.arg.stringList({ required: true }) },
+    resolve: async (_root, { ids, childIds }, ctx) => {
+      if (!ctx.parent) throw new GraphQLError("Not authenticated");
+      const parentId = ctx.parent.familyId;
+      const lists = Object.values(STARTERS);
+      const chores = lists.flatMap((l) => l.chores).filter((c) => ids.includes(c.id));
+      const rewards = lists.flatMap((l) => l.rewards).filter((r) => ids.includes(r.id));
+      const family = await db.query.child.findMany({ where: and(eq(child.parentId, parentId), eq(child.isActive, true)) });
+      const kids = family.filter((c) => childIds.includes(c.id));
+      if (chores.length && family.length && !kids.length) throw new GraphQLError("Pick who the chores are for");
+
+      const now = Date.now();
+      await db.transaction(async (tx) => {
+        if (chores.length) {
+          const added = await tx
+            .insert(chore)
+            .values(
+              chores.map((c, i) => ({
+                parentId,
+                title: c.title,
+                description: c.description,
+                icon: c.icon,
+                pointValue: c.points,
+                recurringType: c.often ?? ("daily" as const),
+                partOfDay: c.partOfDay,
+                timerMinutes: c.timerMinutes,
+                assignmentType: kids.length ? ("specific" as const) : ("all" as const),
+                createdAt: new Date(now + i), // lists are in this order
+              }))
+            )
+            .returning({ id: chore.id });
+          if (kids.length) {
+            await tx.insert(choreAssignment).values(added.flatMap((c) => kids.map((k) => ({ choreId: c.id, childId: k.id }))));
+          }
+        }
+        if (rewards.length) {
+          await tx.insert(reward).values(
+            rewards.map((r) => ({ parentId, title: r.title, description: r.description, icon: r.icon, pointCost: r.cost }))
+          );
+        }
+      });
+      return true;
     },
   }),
 
@@ -291,7 +394,7 @@ builder.mutationFields((t) => ({
       const [updated] = await db
         .update(chore)
         .set({ isHidden: args.hidden })
-        .where(and(eq(chore.id, args.id), eq(chore.parentId, ctx.parent.user.id)))
+        .where(and(eq(chore.id, args.id), eq(chore.parentId, ctx.parent.familyId)))
         .returning();
       if (!updated) throw new GraphQLError("Chore not found");
       return updated;
@@ -304,7 +407,7 @@ builder.mutationFields((t) => ({
       await db
         .update(chore)
         .set({ isActive: false })
-        .where(eq(chore.parentId, ctx.parent.user.id));
+        .where(eq(chore.parentId, ctx.parent.familyId));
       return true;
     },
   }),
@@ -314,7 +417,7 @@ builder.mutationFields((t) => ({
     resolve: async (_root, args, ctx) => {
       if (!ctx.parent) throw new GraphQLError("Not authenticated");
       const childRecord = await db.query.child.findFirst({
-        where: and(eq(child.id, args.childId), eq(child.parentId, ctx.parent.user.id)),
+        where: and(eq(child.id, args.childId), eq(child.parentId, ctx.parent.familyId)),
       });
       if (!childRecord) throw new GraphQLError("Child not found");
       await db.delete(choreAssignment).where(eq(choreAssignment.childId, args.childId));
@@ -338,7 +441,7 @@ builder.mutationFields((t) => ({
       const choreRecord = await db.query.chore.findFirst({
         where: eq(chore.id, completion.choreId),
       });
-      if (!choreRecord || choreRecord.parentId !== ctx.parent.user.id) {
+      if (!choreRecord || choreRecord.parentId !== ctx.parent.familyId) {
         throw new GraphQLError("Not authorized");
       }
 
@@ -381,7 +484,7 @@ builder.mutationFields((t) => ({
       const [newReward] = await db
         .insert(reward)
         .values({
-          parentId: ctx.parent.user.id,
+          parentId: ctx.parent.familyId,
           title: args.input.title,
           description: args.input.description ?? null,
           pointCost: args.input.pointCost,
@@ -417,7 +520,7 @@ builder.mutationFields((t) => ({
       const [updated] = await db
         .update(reward)
         .set(updates)
-        .where(and(eq(reward.id, args.id), eq(reward.parentId, ctx.parent.user.id)))
+        .where(and(eq(reward.id, args.id), eq(reward.parentId, ctx.parent.familyId)))
         .returning();
       if (!updated) throw new GraphQLError("Reward not found");
       return updated;
@@ -431,7 +534,7 @@ builder.mutationFields((t) => ({
       await db
         .update(reward)
         .set({ isActive: false })
-        .where(and(eq(reward.id, args.id), eq(reward.parentId, ctx.parent.user.id)));
+        .where(and(eq(reward.id, args.id), eq(reward.parentId, ctx.parent.familyId)));
       return true;
     },
   }),
@@ -452,7 +555,7 @@ builder.mutationFields((t) => ({
       const rewardRecord = await db.query.reward.findFirst({
         where: eq(reward.id, redemption.rewardId),
       });
-      if (!rewardRecord || rewardRecord.parentId !== ctx.parent.user.id) {
+      if (!rewardRecord || rewardRecord.parentId !== ctx.parent.familyId) {
         throw new GraphQLError("Not authorized");
       }
 
@@ -468,7 +571,10 @@ builder.mutationFields((t) => ({
         if (args.approved) {
           const [paid] = await tx
             .update(child)
-            .set({ pointBalance: sql`${child.pointBalance} - ${redemption.pointsSpent}` })
+            .set({
+              pointBalance: sql`${child.pointBalance} - ${redemption.pointsSpent}`,
+              goalRewardId: sql`nullif(${child.goalRewardId}, ${redemption.rewardId})`, // they have it now, so no longer saving for it
+            })
             .where(and(eq(child.id, redemption.childId), gte(child.pointBalance, redemption.pointsSpent)))
             .returning({ id: child.id });
           if (!paid) throw new GraphQLError("They no longer have enough points for this");
@@ -494,7 +600,7 @@ builder.mutationFields((t) => ({
     resolve: async (_root, args, ctx) => {
       if (!ctx.parent) throw new GraphQLError("Not authenticated");
       const childRecord = await db.query.child.findFirst({
-        where: and(eq(child.id, args.childId), eq(child.parentId, ctx.parent.user.id)),
+        where: and(eq(child.id, args.childId), eq(child.parentId, ctx.parent.familyId)),
       });
       if (!childRecord) throw new GraphQLError("Child not found");
       await db.transaction(async (tx) => {

@@ -24,6 +24,16 @@ export function Gift({ className }: { className?: string }) {
   );
 }
 
+/** Badges. Drawn like Gift, the Radix set has no medal either. */
+export function Medal({ className }: { className?: string }) {
+  return (
+    <svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" strokeLinejoin="round" aria-hidden className={className}>
+      <path d="M4.5 6 2.500 1.500h3l2 4 2-4h3L10.500 6" />
+      <circle cx="7.500" cy="9.500" r="4" />
+    </svg>
+  );
+}
+
 /** The Mylo wordmark, redrawn from src/assets/APP_ICON.png as one flat shape. */
 export function Logo({ className }: { className?: string }) {
   return (

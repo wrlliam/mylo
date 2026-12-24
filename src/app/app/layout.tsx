@@ -14,7 +14,6 @@ import { useEffect, type ReactNode } from "react";
 import { KidAvatar } from "@/components/kid-avatar";
 import { Gift, Logo } from "@/components/star";
 import { Button } from "@/components/ui/button";
-import { authClient } from "@/lib/auth/client";
 import { useGql } from "@/lib/graphql/client";
 import type { Child } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -61,11 +60,10 @@ function SideGroup({ title, children }: { title?: string; children: ReactNode })
   );
 }
 
-function KidsButton({ className }: { className?: string }) {
-  const { data: session } = authClient.useSession();
+function KidsButton({ familyId = "", className }: { familyId?: string; className?: string }) {
   return (
     <Button variant="outline" asChild className={className}>
-      <Link href={`/family?p=${session?.user.id ?? ""}`}>
+      <Link href={`/family?p=${familyId}`}>
         <LockClosedIcon />
         Hand over to kids
       </Link>
@@ -78,10 +76,11 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   const router = useRouter();
   const { data } = useGql<{
     parentPinStatus: boolean;
+    familyId: string;
     pendingCompletions: { id: string }[];
     pendingRedemptions: { id: string }[];
     children: Pick<Child, "id" | "name" | "iconSeed" | "iconStyle">[];
-  }>(`query { parentPinStatus pendingCompletions { id } pendingRedemptions { id } children { id name iconSeed iconStyle } }`);
+  }>(`query { parentPinStatus familyId pendingCompletions { id } pendingRedemptions { id } children { id name iconSeed iconStyle } }`);
   const settingUp = pathname === "/app/setup-pin";
 
   useEffect(() => {
@@ -102,7 +101,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           <Logo />
         </Link>
         <div className="flex items-center gap-2">
-          <KidsButton className="h-8 px-3 text-[13px]" />
+          <KidsButton familyId={data?.familyId} className="h-8 px-3 text-[13px]" />
           <Button variant="ghost" size="icon" asChild className={cn(pathname === SETTINGS.href && "bg-raised text-foreground")}>
             <Link href={SETTINGS.href} aria-label="Settings" aria-current={pathname === SETTINGS.href ? "page" : undefined}>
               <GearIcon />
@@ -141,7 +140,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           </SideGroup>
         </nav>
         <div className="mt-auto grid gap-2 border-t p-3">
-          <KidsButton />
+          <KidsButton familyId={data?.familyId} />
           <p className="text-center text-[13px] text-muted">Your PIN brings you back here</p>
         </div>
       </aside>

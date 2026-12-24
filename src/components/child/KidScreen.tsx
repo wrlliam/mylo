@@ -1,21 +1,27 @@
 "use client";
 
-import { CameraIcon, CheckCircledIcon, ColorWheelIcon, CounterClockwiseClockIcon, Cross2Icon, ExitIcon } from "@radix-ui/react-icons";
+import { CameraIcon, CheckCircledIcon, ColorWheelIcon, CounterClockwiseClockIcon, Cross2Icon, ExitIcon, TargetIcon } from "@radix-ui/react-icons";
 import { motion, useReducedMotion } from "motion/react";
 import { Dialog, Tabs } from "radix-ui";
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
-import type { AvatarOf } from "@/components/kid-avatar";
-import { Gift } from "@/components/star";
+import { Gift, Medal } from "@/components/star";
+import type { Stats } from "@/lib/badges";
+import type { Outfit } from "@/lib/buddy";
 import type { Face } from "@/lib/faces";
 import { chime, speak } from "@/lib/play";
 import { CORNERS, SYMBOLS, inkOn, withName, type Look, type Screen } from "@/lib/screen";
-import type { KidChore, KidReward, Transaction } from "@/lib/types";
+import type { KidChore, KidReward, OtherTurn, TeamGoal, Transaction } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { Bar, Buddy, Chores, Confetti, FONT, Goal, Heading, Nothing, Plate, Point, PointSymbol, Week, amount, card, key, kidButton } from "./blocks";
+import { Badges } from "./Badges";
+import {
+  Bar, Buddy, Chores, Confetti, FONT, Goal, Heading, Nothing, Plate, Point, PointSymbol, Team, Week, amount, card, key, kidButton,
+  type Kid,
+} from "./blocks";
 import { MyLook } from "./MyLook";
 import { Scene } from "./Scene";
+import { Timer } from "./Timer";
 
-export type KidTab = "chores" | "rewards" | "history" | "look";
+export type KidTab = "chores" | "rewards" | "badges" | "history" | "look";
 
 const ZOOM = { small: 1, medium: 1.1, large: 1.25 };
 const column = "mx-auto w-full max-w-5xl px-5";
@@ -30,32 +36,52 @@ export function KidScreen({
   chores,
   rewards,
   history,
+  others = [],
+  stats,
+  newBadges = 0,
+  team,
   tab,
   onTab,
   onDone,
   onRedeem,
+  onGoal,
+  onTeam,
   onLook,
   onFace,
+  onWear,
   onExit,
 }: {
-  child: AvatarOf & { pointBalance: number };
+  child: Kid;
   screen: Screen;
   chores: KidChore[];
   rewards: KidReward[];
   history: Transaction[];
+  /** Shared chores that are someone else's turn. */
+  others?: OtherTurn[];
+  /** Needed for the badges and for a buddy that grows. */
+  stats?: Stats;
+  /** How many badges they have not looked at yet. */
+  newBadges?: number;
+  team?: TeamGoal | null;
   tab: KidTab;
   onTab: (tab: KidTab) => void;
   /** Resolve once it is really saved; the party starts after that. */
   onDone: (chore: KidChore, photo?: File) => Promise<unknown> | void;
   onRedeem: (reward: KidReward) => Promise<unknown> | void;
+  /** Picks the reward to save for. null = none in particular. */
+  onGoal?: (rewardId: string | null) => void;
+  onTeam?: (points: number) => Promise<unknown> | void;
   /** Both needed for the child's own look page, which also needs `screen.kidLook`. */
   onLook?: (look: Look) => void;
   onFace?: (face: Face) => void;
+  onWear?: (outfit: Partial<Outfit>) => void;
   onExit?: () => void;
 }) {
   const [root, setRoot] = useState<HTMLElement | null>(null);
   const [party, setParty] = useState(0);
+  const [timing, setTiming] = useState<KidChore | null>(null);
   const [photoFor, setPhotoFor] = useState<KidChore | null>(null);
+  const [adding, setAdding] = useState(false);
   const [buying, setBuying] = useState<KidReward | null>(null);
   const [busy, setBusy] = useState(false);
   const calm = useReducedMotion();
@@ -101,8 +127,10 @@ export function KidScreen({
         setParty((n) => n + 1);
         if (cheer && screen.readAloud) speak(cheer);
       }
+      setTiming(null);
       setPhotoFor(null);
       setBuying(null);
+      setAdding(false);
     } catch {
       // Keep the dialog open so they can try again.
     } finally {
@@ -113,25 +141,43 @@ export function KidScreen({
   const cheer = withName(screen.cheer, child.name);
   const left = chores.filter((c) => c.state === "todo" || c.state === "retry").length;
   const tabs = [
-    { id: "chores" as const, label: screen.choresName, icon: CheckCircledIcon, on: true, count: left },
+    { id: "chores" as const, label: screen.choresName, icon: CheckCircledIcon, on: true, count: left, unit: "to do" },
     { id: "rewards" as const, label: screen.rewardsName, icon: Gift, on: screen.rewards },
+    { id: "badges" as const, label: "Badges", icon: Medal, on: screen.badges && !!stats, count: newBadges, unit: "new" },
     { id: "history" as const, label: "History", icon: CounterClockwiseClockIcon, on: screen.history },
     { id: "look" as const, label: "My look", icon: ColorWheelIcon, on: screen.kidLook && !!onLook && !!onFace },
   ].filter((t) => t.on);
   const current = tabs.some((t) => t.id === tab) ? tab : "chores";
 
   const goal = screen.rewards && rewards.length > 0;
-  const order = screen.blocks.filter((b) => b !== "buddy" && (b !== "goal" || goal));
+  const order: string[] = screen.blocks.filter((b) => b !== "buddy" && (b !== "goal" || goal));
+  // No setting for it: there is a team goal because a parent made one. It goes next to their own goal, or last.
+  if (team) order.splice(order.includes("goal") ? order.indexOf("goal") + 1 : order.length, 0, "team");
   const beside = order.length > 1; // on a wide screen everything but the chores moves to a side column
+  // Points they asked to spend are waiting for a grown-up, so those are not free.
+  const free = child.pointBalance - rewards.reduce((sum, r) => sum + (r.pending ? r.pointCost : 0), 0);
+  const canAdd = team ? Math.min(free, team.target - team.saved) : 0;
+
+  /** A chore with a photo asks for it first, any other one is finished right away. */
+  const finish = (chore: KidChore) => {
+    if (!chore.requiresPhoto) return !busy && save(() => onDone(chore));
+    setTiming(null);
+    setPhotoFor(chore);
+  };
   const blocks: Record<string, ReactNode> = {
     week: <Week history={history} />,
-    goal: <Goal rewards={rewards} balance={child.pointBalance} currency={screen.currency} onOpen={() => onTab("rewards")} />,
+    goal: <Goal rewards={rewards} child={child} currency={screen.currency} onOpen={() => onTab("rewards")} />,
+    team: team && (
+      <Team team={team} currency={screen.currency} onAdd={screen.rewards && onTeam && canAdd > 0 ? () => setAdding(true) : undefined} />
+    ),
     chores: (
       <Chores
+        child={child}
         chores={chores}
+        others={others}
         screen={screen}
         wide={!beside}
-        onPick={(chore) => (chore.requiresPhoto ? setPhotoFor(chore) : !busy && save(() => onDone(chore)))}
+        onPick={(chore) => (chore.timerMinutes ? setTiming(chore) : finish(chore))}
       />
     ),
   };
@@ -161,10 +207,12 @@ export function KidScreen({
         )}
       </div>
 
-      <div ref={setScroller} className="flex-1 overflow-y-auto">
-        <header className={cn("relative", picture ? "h-58" : "pb-3")}>
+      {/* `relative` keeps hidden labels inside it. Outside, they make the whole screen scroll away when a dialog opens. */}
+      <div ref={setScroller} className="relative flex-1 overflow-y-auto">
+        {/* A buddy with a hat needs more room under a headline that takes two lines. */}
+        <header className={cn("relative", picture ? "h-58" : "pb-3", picture && screen.buddyGrows && "@max-md:h-68")}>
           <Scene scene={screen.scene} onPoke={() => screen.sounds && chime([659])} />
-          <div className={cn(column, "pointer-events-none relative flex h-full flex-col justify-between gap-5 pt-5 *:pointer-events-auto")}>
+          <div className={cn(column, "pointer-events-none relative flex h-full flex-col justify-between gap-2 pt-5 *:pointer-events-auto")}>
             <div className="flex items-start justify-between gap-4">
               <h1 className="pt-1 text-[28px] leading-9 font-semibold text-balance @2xl:text-[36px] @2xl:leading-10">
                 {withName(screen.greeting, child.name)}
@@ -195,7 +243,7 @@ export function KidScreen({
             </div>
             {screen.blocks.includes("buddy") && (
               <div className="flex">
-                <Buddy child={child} screen={screen} chores={chores} rewards={screen.rewards ? rewards : []} />
+                <Buddy child={child} screen={screen} chores={chores} rewards={screen.rewards ? rewards : []} stats={stats} />
               </div>
             )}
           </div>
@@ -204,14 +252,20 @@ export function KidScreen({
         <div className={cn(column, "pt-5", tabs.length > 1 ? "pb-28" : "pb-8")}>
           <Tabs.Content
             value="chores"
-            className={cn("grid gap-7", beside && "@4xl:grid-cols-[1fr_300px] @4xl:grid-rows-[auto_1fr] @4xl:gap-x-6")}
+            // The last thing in the side column gets the height that is left, so the ones above it stay close together.
+            style={{ "--above": order.length - 2, "--beside": order.length - 1 } as CSSProperties}
+            className={cn(
+              "grid gap-7",
+              beside && "@4xl:grid-cols-[1fr_300px] @4xl:gap-x-6",
+              order.length > 2 && "@4xl:grid-rows-[repeat(var(--above),auto)_1fr]"
+            )}
           >
             {order.map((b) => (
               <div
                 key={b}
                 className={cn(
                   "min-w-0 self-start",
-                  beside && (b === "chores" ? "@4xl:col-start-1 @4xl:row-span-2 @4xl:row-start-1" : "@4xl:col-start-2")
+                  beside && (b === "chores" ? "@4xl:col-start-1 @4xl:[grid-row:1/span_var(--beside)]" : "@4xl:col-start-2")
                 )}
               >
                 {blocks[b]}
@@ -226,6 +280,7 @@ export function KidScreen({
               {rewards.map((reward, i) => {
                 const short = reward.pointCost - child.pointBalance;
                 const ready = short <= 0 && !reward.pending;
+                const saving = reward.id === child.goalRewardId;
                 return (
                   <li key={reward.id} className={cn(card, "flex flex-col p-2")}>
                     <Plate icon={reward.icon} index={i + 2} className="h-24 w-full text-[52px]" />
@@ -252,12 +307,33 @@ export function KidScreen({
                           {!reward.pending && <Bar share={child.pointBalance / reward.pointCost} className="h-2" />}
                         </div>
                       )}
+                      {onGoal && (
+                        <button
+                          type="button"
+                          aria-pressed={saving}
+                          aria-label={saving ? `Saving for ${reward.title}` : `Save for ${reward.title}`}
+                          onClick={() => onGoal(saving ? null : reward.id)}
+                          className={cn(
+                            "flex h-11 items-center justify-center gap-1.5 rounded-(--kid-r) border-2 px-2 text-[14px] font-medium",
+                            saving ? "border-(--kid-accent)" : "border-(--kid-edge) text-(--kid-soft) hover:text-(--kid-ink)"
+                          )}
+                        >
+                          <TargetIcon className="shrink-0" />
+                          {saving ? "My goal" : "Save for it"}
+                        </button>
+                      )}
                     </div>
                   </li>
                 );
               })}
             </ul>
           </Tabs.Content>
+
+          {screen.badges && stats && (
+            <Tabs.Content value="badges">
+              <Badges stats={stats} currency={screen.currency} />
+            </Tabs.Content>
+          )}
 
           <Tabs.Content value="history">
             <Heading title="History" />
@@ -283,26 +359,26 @@ export function KidScreen({
 
           {onLook && onFace && (
             <Tabs.Content value="look">
-              <MyLook child={child} screen={screen} onLook={onLook} onFace={onFace} />
+              <MyLook child={child} screen={screen} stats={stats} onLook={onLook} onFace={onFace} onWear={onWear} />
             </Tabs.Content>
           )}
         </div>
       </div>
 
       {tabs.length > 1 && (
-        <Tabs.List className="absolute inset-x-4 bottom-4 z-10 mx-auto flex max-w-xl gap-1 rounded-3xl border border-(--kid-edge) bg-(--kid-card) p-1.5 shadow-[0_4px_0_var(--kid-edge)]">
-          {tabs.map(({ id, label, icon: Icon, count }) => (
+        <Tabs.List className="absolute inset-x-4 bottom-4 z-10 mx-auto flex max-w-2xl gap-1 rounded-3xl border border-(--kid-edge) bg-(--kid-card) p-1.5 shadow-[0_4px_0_var(--kid-edge)]">
+          {tabs.map(({ id, label, icon: Icon, count, unit }) => (
             <Tabs.Trigger
               key={id}
               value={id}
-              className="relative flex h-12 min-w-0 flex-1 items-center justify-center gap-2 rounded-2xl px-1 text-[16px] font-medium text-(--kid-soft) transition-colors @max-md:h-14 @max-md:flex-col @max-md:gap-1 @max-md:text-[13px] @max-md:leading-4 hover:text-(--kid-ink) data-[state=active]:bg-(--kid-accent) data-[state=active]:font-semibold data-[state=active]:text-(--kid-accent-ink)"
+              className="relative flex h-12 min-w-0 flex-1 items-center justify-center gap-2 rounded-2xl px-1 text-[16px] font-medium text-(--kid-soft) transition-colors @max-xl:h-14 @max-xl:flex-col @max-xl:gap-1 @max-xl:text-[13px] @max-xl:leading-4 hover:text-(--kid-ink) data-[state=active]:bg-(--kid-accent) data-[state=active]:font-semibold data-[state=active]:text-(--kid-accent-ink)"
             >
               <Icon className="size-5 shrink-0" />
               <span className="max-w-full truncate">{label}</span>
               {!!count && (
-                <span className="grid h-5 min-w-5 place-items-center rounded-full bg-(--kid-accent) px-1 text-[12px] leading-none font-semibold text-(--kid-accent-ink) tabular-nums in-data-[state=active]:bg-(--kid-accent-ink) in-data-[state=active]:text-(--kid-accent) @max-md:absolute @max-md:top-0.5 @max-md:left-1/2 @max-md:ml-2">
+                <span className="grid h-5 min-w-5 place-items-center rounded-full bg-(--kid-accent) px-1 text-[12px] leading-none font-semibold text-(--kid-accent-ink) tabular-nums in-data-[state=active]:bg-(--kid-accent-ink) in-data-[state=active]:text-(--kid-accent) @max-xl:absolute @max-xl:top-0.5 @max-xl:left-1/2 @max-xl:ml-2">
                   {count}
-                  <span className="sr-only"> to do</span>
+                  <span className="sr-only"> {unit}</span>
                 </span>
               )}
             </Tabs.Trigger>
@@ -329,6 +405,26 @@ export function KidScreen({
 
       <KidDialog
         container={root}
+        open={adding && !!team}
+        onClose={() => setAdding(false)}
+        title={team?.title ?? ""}
+        description={`You have ${amount(free, screen.currency)}. What you add stays in the goal`}
+      >
+        <AddPoints most={canAdd} currency={screen.currency} busy={busy} onAdd={(points) => save(() => onTeam?.(points))} />
+      </KidDialog>
+
+      <KidDialog
+        container={root}
+        open={!!timing}
+        onClose={() => setTiming(null)}
+        title={timing?.title ?? ""}
+        description={timing?.description || "Press start and go"}
+      >
+        {timing && <Timer chore={timing} screen={screen} busy={busy} onDone={() => finish(timing)} />}
+      </KidDialog>
+
+      <KidDialog
+        container={root}
         open={!!photoFor}
         onClose={() => setPhotoFor(null)}
         title={photoFor?.title ?? ""}
@@ -338,6 +434,31 @@ export function KidScreen({
       </KidDialog>
     </Tabs.Root>
     </PointSymbol>
+  );
+}
+
+function AddPoints({ most, currency, busy, onAdd }: { most: number; currency: string; busy: boolean; onAdd: (points: number) => void }) {
+  const choices = [...new Set([5, 10, 25, most].filter((n) => n <= most))].sort((a, b) => a - b);
+  const [points, setPoints] = useState(choices[0]);
+  return (
+    <div className="grid gap-4">
+      <div className="flex gap-2">
+        {choices.map((n) => (
+          <button
+            key={n}
+            type="button"
+            aria-pressed={n === points}
+            onClick={() => setPoints(n)}
+            className={cn(card, "h-14 flex-1 text-[19px] font-semibold tabular-nums", n === points && "ring-4 ring-(--kid-accent)")}
+          >
+            {n}
+          </button>
+        ))}
+      </div>
+      <button type="button" disabled={busy} onClick={() => onAdd(points)} className={cn(kidButton, key, "w-full")}>
+        Add {amount(points, currency)}
+      </button>
+    </div>
   );
 }
 
@@ -402,7 +523,7 @@ function KidDialog({
     <Dialog.Root open={open} onOpenChange={(o) => !o && onClose()}>
       <Dialog.Portal container={container}>
         <Dialog.Overlay className="absolute inset-0 z-30 bg-black/50" />
-        <Dialog.Content className="absolute inset-x-4 bottom-4 z-30 mx-auto max-w-sm rounded-3xl bg-(--kid-bg) p-5 data-[state=open]:animate-in data-[state=open]:slide-in-from-bottom-4">
+        <Dialog.Content className="absolute inset-x-4 bottom-4 z-30 mx-auto max-h-[calc(100%-32px)] max-w-sm overflow-y-auto rounded-3xl bg-(--kid-bg) p-5 data-[state=open]:animate-in data-[state=open]:slide-in-from-bottom-4">
           <div className="mb-4 flex items-start justify-between gap-4">
             <div>
               <Dialog.Title className="text-xl font-semibold">{title}</Dialog.Title>

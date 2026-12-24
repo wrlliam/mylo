@@ -8,15 +8,21 @@ import { Empty, Rows, RowsLoading, Section, row } from "@/components/app/page";
 import { KidScreen } from "@/components/child/KidScreen";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/input";
+import type { Stats } from "@/lib/badges";
 import { useGql, useGqlMutation } from "@/lib/graphql/client";
 import type { Screen } from "@/lib/screen";
-import { CHILD_FIELDS, HISTORY_FIELDS, type Child, type KidChore, type Transaction } from "@/lib/types";
+import {
+  CHILD_FIELDS, HISTORY_FIELDS, KID_CHORE_FIELDS, STATS_FIELDS, TEAM_FIELDS,
+  type Child, type KidChore, type TeamGoal, type Transaction,
+} from "@/lib/types";
 import { timeAgo } from "@/lib/utils";
 
 const CHILD_QUERY = `query ($id: String!) {
   child(id: $id) { ${CHILD_FIELDS} }
-  choresFor(childId: $id) { id title description icon pointValue requiresPhoto state }
+  choresFor(childId: $id) { ${KID_CHORE_FIELDS} }
   pointHistory(childId: $id) { ${HISTORY_FIELDS} }
+  statsFor(childId: $id) { ${STATS_FIELDS} }
+  teamGoal { ${TEAM_FIELDS} }
 }`;
 
 function AdjustPoints({ child }: { child: Child }) {
@@ -68,7 +74,13 @@ function AdjustPoints({ child }: { child: Child }) {
 
 export default function ChildPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
-  const { data } = useGql<{ child: Child | null; choresFor: KidChore[]; pointHistory: Transaction[] }>(CHILD_QUERY, { id });
+  const { data } = useGql<{
+    child: Child | null;
+    choresFor: KidChore[];
+    pointHistory: Transaction[];
+    statsFor: Stats;
+    teamGoal: TeamGoal | null;
+  }>(CHILD_QUERY, { id });
   const child = data?.child;
   if (!child) return data === undefined ? <RowsLoading /> : <Empty title="This child is not in your family" />;
 
@@ -94,7 +106,7 @@ export default function ChildPage({ params }: { params: Promise<{ id: string }> 
                   <div className="min-w-0 flex-1 text-sm">
                     <p className="truncate font-medium">{t.reason}</p>
                     <p className="text-[13px] text-muted">
-                      {{ chore: "Chore", reward: "Reward", manual: "By hand", "": "" }[t.referenceType]}, {timeAgo(t.createdAt)}
+                      {{ chore: "Chore", reward: "Reward", manual: "By hand", team: "Team goal", "": "" }[t.referenceType]}, {timeAgo(t.createdAt)}
                     </p>
                   </div>
                   <span className="font-mono text-sm tabular-nums">{t.amount > 0 ? `+${t.amount}` : `−${-t.amount}`}</span>
@@ -117,6 +129,8 @@ export default function ChildPage({ params }: { params: Promise<{ id: string }> 
                   chores={data.choresFor}
                   rewards={[]}
                   history={data.pointHistory}
+                  stats={data.statsFor}
+                  team={data.teamGoal}
                   tab="chores"
                   onTab={() => {}}
                   onDone={() => {}}

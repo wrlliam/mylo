@@ -43,6 +43,13 @@
       "when": 1798128349164,
       "tag": "0005_kid_look",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798142686243,
+      "tag": "0006_more_to_do",
+      "breakpoints": true
     }
   ]
 }

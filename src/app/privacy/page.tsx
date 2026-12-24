@@ -26,7 +26,8 @@ export default function PrivacyPage() {
         <ul>
           <li>The name you give them, which can be a nickname, and their age if you fill it in</li>
           <li>The face and colours they picked, and a scrambled PIN if you set one</li>
-          <li>Their chores, points, rewards and the dates of each</li>
+          <li>Their chores, points, rewards and the dates of each. Badges and what the buddy wears are worked out from these</li>
+          <li>The reward they save for, what they add to a team goal, and until when their chores are paused</li>
           <li>Photos they add to a finished chore. A photo is never needed to finish one</li>
         </ul>
         <p>We use this to run Mylo for your family, as you asked us to when you signed up, and for nothing else.</p>
@@ -35,10 +36,17 @@ export default function PrivacyPage() {
         <ul>
           <li>You, when signed in</li>
           <li>
+            A grown-up you invite, and you see their name and email address. They see and can change everything about your
+            children, chores and rewards, until you remove them or they leave
+          </li>
+          <li>
             Anyone who has your family link can see your children&apos;s names, ages, faces and points. They can also open the
             screen of a child without a PIN, so set one if the link leaves your home
           </li>
-          <li>Each child, on their own screen, sees their own chores, points and rewards</li>
+          <li>
+            Each child, on their own screen, sees their own chores, points and rewards. They also see whose turn a shared chore
+            is, and how far the team goal is
+          </li>
           <li>We can reach what is on the server, and only look when it is needed to fix or protect Mylo, or when you ask</li>
         </ul>
       </Clause>
@@ -59,8 +67,8 @@ export default function PrivacyPage() {
       </Clause>
       <Clause title="On your device">
         <p>
-          Cookies keep you or your child signed in. The browser also remembers your family link and whether you like it light or
-          dark. All of it is needed for Mylo to work, and none of it follows you to other sites.
+          Cookies keep you or your child signed in. The browser also remembers your family link, whether you like it light or
+          dark, and which badges your child has already looked at. All of it is needed for Mylo to work, and none of it follows you to other sites.
         </p>
       </Clause>
       <Clause title="How long we keep it">

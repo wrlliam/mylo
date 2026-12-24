@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { checkPin, hashPin } from "./auth/pin";
-import { choreState, turnStart, weekStart } from "./chores";
+import { BADGES, NO_STATS, bestWeek, earnedBadges } from "./badges";
+import { WEAR, wearing } from "./buddy";
+import { choreState, isOnDay, isPaused, offsetFor, partNow, turnStart, weekStart, whoseTurn } from "./chores";
 import { postIdea } from "./ideas";
 import { LOOKS, STAGES, contrast, inkOn, stageForAge } from "./screen";
 import { resolveScreen, screenSchema } from "./screen-schema";
+import { STARTERS } from "./starters";
 
 const at = (s: string) => new Date(s);
 const now = at("2026-12-24T10:00:00"); // a Thursday
@@ -22,6 +25,86 @@ test("a chore comes back when its next turn starts", () => {
   assert.equal(choreState("monthly", yesterday, now), "done");
   assert.equal(choreState("none", yesterday, at("2028-01-01T00:00:00")), "done");
   assert.deepEqual(turnStart("monthly", now), at("2026-12-01T00:00:00"));
+});
+
+const day = (n: number, hour = 10) => new Date(2026, 11, 21 + n, hour); // 0 = Monday 21 December
+const shared = (rotation: string, days: number[] | null = null, recurringType = "daily") => ({ recurringType, days, rotation, rotationOffset: 0 });
+
+test("a chore with days is only on those days", () => {
+  const chore = { recurringType: "daily", days: [0, 2, 4] };
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6].map((d) => isOnDay(chore, day(d))), [true, false, true, false, true, false, false]);
+  assert.ok(isOnDay({ recurringType: "daily", days: null }, day(1)));
+  assert.ok(isOnDay({ recurringType: "weekly", days: [0] }, day(1))); // left over from when it was daily
+});
+
+test("turns go round by day, by week and by month", () => {
+  const order = (chore: ReturnType<typeof shared>, dates: Date[], kids = ["mia", "theo"]) => dates.map((d) => whoseTurn(chore, kids, d));
+  const [a, b] = order(shared("day"), [day(0), day(1)]);
+  assert.notEqual(a, b);
+  assert.deepEqual(order(shared("day"), [day(2), day(3), day(6), day(7)]), [a, b, a, b]); // also from Sunday to Monday
+  assert.equal(new Set(order(shared("day"), [day(0), day(1), day(2)], ["mia", "theo", "ada"])).size, 3);
+
+  // With two children, Monday, Wednesday and Friday have to alternate as well, and so does the Monday after.
+  const [mon, wed, fri, next] = order(shared("day", [0, 2, 4]), [day(0), day(2), day(4), day(7)]);
+  assert.deepEqual([mon, wed, fri, next], [mon, wed, mon, wed]);
+  assert.notEqual(mon, wed);
+  assert.equal(whoseTurn(shared("day", [0, 2, 4]), ["mia", "theo"], day(1)), wed); // Tuesday already shows who is next
+  assert.equal(whoseTurn(shared("day", [0, 2, 4]), ["mia", "theo"], day(5)), next);
+
+  const [w1, w1end, w2] = order(shared("week"), [day(0, 0), day(6, 23), day(7, 0)]);
+  assert.equal(w1, w1end);
+  assert.notEqual(w1, w2);
+  // Every week of a year, clock changes included.
+  const weeks = Array.from({ length: 53 }, (_, i) => whoseTurn(shared("week"), ["mia", "theo"], new Date(2026, 0, 5 + i * 7)));
+  assert.ok(weeks.every((kid, i) => i === 0 || kid !== weeks[i - 1]));
+
+  const [dec, jan] = order(shared("month", null, "monthly"), [day(0), new Date(2027, 0, 1)]);
+  assert.notEqual(dec, jan);
+  assert.equal(whoseTurn({ ...shared("day"), rotation: null }, ["mia"], day(0)), null);
+  assert.equal(whoseTurn(shared("day", null, "none"), ["mia"], day(0)), null);
+  assert.equal(whoseTurn(shared("day"), [], day(0)), null);
+});
+
+test("a parent can say whose turn it is now", () => {
+  const kids = ["mia", "theo", "ada"];
+  for (const rotation of ["day", "week", "month"]) {
+    for (const [i, kid] of kids.entries()) {
+      const chore = shared(rotation, rotation === "day" ? [1, 3] : null);
+      assert.equal(whoseTurn({ ...chore, rotationOffset: offsetFor(chore, i, kids.length, day(1)) }, kids, day(1)), kid);
+    }
+  }
+});
+
+test("a break ends on the morning of its day", () => {
+  assert.ok(isPaused("2026-12-25", at("2026-12-24T23:59:00")));
+  assert.ok(!isPaused("2026-12-25", at("2026-12-25T00:00:00")));
+  assert.ok(!isPaused(null));
+  assert.deepEqual([6, 12, 17, 18, 23].map((h) => partNow(day(0, h))), ["morning", "afternoon", "afternoon", "evening", "evening"]);
+});
+
+test("badges come from what was done", () => {
+  assert.deepEqual(earnedBadges(NO_STATS), []);
+  assert.deepEqual(earnedBadges({ ...NO_STATS, chores: 10 }).map((b) => b.id), ["first", "ten"]);
+  assert.equal(bestWeek([]), 0);
+  // Twice on Monday counts once, and Sunday and the Monday after are two weeks.
+  assert.equal(bestWeek([day(0), day(0, 18), day(1), day(6), day(7)]), 3);
+  assert.equal(bestWeek([0, 1, 2, 3, 4, 5, 6].map((d) => day(d))), 7);
+  assert.equal(new Set(BADGES.map((b) => b.id)).size, BADGES.length);
+});
+
+test("the buddy wears the newest thing it has, or what the child picked", () => {
+  const auto = { buddyHat: null, buddyItem: null };
+  assert.deepEqual(wearing(0, auto), { hat: null, item: null });
+  assert.deepEqual(wearing(15, auto), { hat: "cap", item: "balloon" });
+  assert.deepEqual(wearing(15, { buddyHat: "party", buddyItem: "none" }), { hat: "party", item: null });
+  assert.deepEqual(wearing(15, { buddyHat: "crown", buddyItem: null }), { hat: "cap", item: "balloon" }); // not earned
+  assert.ok(WEAR.every((w, i) => i === 0 || w.chores > WEAR[i - 1].chores));
+});
+
+test("there is a ready-made list for every age, without mix-ups", () => {
+  assert.deepEqual(Object.keys(STARTERS), STAGES.map((s) => s.id));
+  const ids = Object.values(STARTERS).flatMap((l) => [...l.chores, ...l.rewards].map((x) => x.id));
+  assert.equal(new Set(ids).size, ids.length);
 });
 
 test("the latest attempt decides", () => {
@@ -51,8 +134,8 @@ test("built-in stages are valid, and bad input is refused", () => {
 });
 
 test("a screen saved before the newer settings existed still counts, and looks the same", () => {
-  const { symbol, corners, cheer, choresName, rewardsName, kidLook, ...old } = { ...STAGES[1].screen, currency: "coins" };
-  assert.ok([symbol, corners, cheer, choresName, rewardsName, kidLook].every((v) => v !== undefined));
+  const { symbol, corners, cheer, choresName, rewardsName, kidLook, badges, buddyGrows, ...old } = { ...STAGES[1].screen, currency: "coins" };
+  assert.ok([symbol, corners, cheer, choresName, rewardsName, kidLook, badges, buddyGrows].every((v) => v !== undefined));
   assert.deepEqual(resolveScreen(old, 4), {
     ...old,
     symbol: "star",
@@ -61,6 +144,8 @@ test("a screen saved before the newer settings existed still counts, and looks t
     choresName: "Chores",
     rewardsName: "Rewards",
     kidLook: false,
+    badges: false,
+    buddyGrows: false,
   });
 });
 
