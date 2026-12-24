@@ -1,0 +1,16 @@
+# Just the database, for `bun run dev`.
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    environment:
+      POSTGRES_USER: mylo
+      POSTGRES_PASSWORD: mylo
+      POSTGRES_DB: mylo
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+volumes:
+  pgdata:

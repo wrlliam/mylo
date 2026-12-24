@@ -1,21 +1,47 @@
-import * as React from "react"
+import * as React from "react";
+import { cn } from "@/lib/utils";
 
-import { cn } from "@/lib/utils"
+const control =
+  "h-9 w-full min-w-0 rounded-lg border bg-surface px-3 text-base transition-colors placeholder:text-muted hover:border-muted/50 disabled:opacity-50 aria-invalid:border-accent md:text-sm";
 
-function Input({ className, type, ...props }: React.ComponentProps<"input">) {
-  return (
-    <input
-      type={type}
-      data-slot="input"
-      className={cn(
-        "file:text-foreground placeholder:text-muted-foreground selection:bg-primary selection:text-primary-foreground dark:bg-input/30 border-input flex h-9 w-full min-w-0 rounded-md border bg-transparent px-3 py-1 text-base shadow-xs transition-[color,box-shadow] outline-none file:inline-flex file:h-7 file:border-0 file:bg-transparent file:text-sm file:font-medium disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 md:text-sm",
-        "focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]",
-        "aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive",
-        className
-      )}
-      {...props}
-    />
-  )
+function Input({ className, ...props }: React.ComponentProps<"input">) {
+  return <input className={cn(control, className)} {...props} />;
 }
 
-export { Input }
+/** Numbers-only PIN box, 4 to 8 digits. */
+function PinInput({ onValueChange, ...props }: React.ComponentProps<"input"> & { onValueChange: (pin: string) => void }) {
+  return (
+    <Input
+      type="password"
+      inputMode="numeric"
+      autoComplete="off"
+      minLength={4}
+      maxLength={8}
+      className="font-mono tracking-[0.3em]"
+      onChange={(e) => onValueChange(e.target.value.replace(/\D/g, ""))}
+      {...props}
+    />
+  );
+}
+
+function Field({
+  label,
+  hint,
+  className,
+  children,
+}: {
+  label: string;
+  hint?: React.ReactNode;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <label className={cn("grid content-start gap-2 text-sm", className)}>
+      <span className="font-medium">{label}</span>
+      {children}
+      {hint && <span className="text-[13px] text-muted">{hint}</span>}
+    </label>
+  );
+}
+
+export { Input, PinInput, Field, control };

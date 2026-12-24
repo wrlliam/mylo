@@ -1,0 +1,370 @@
+"use client";
+
+import { CameraIcon, CheckCircledIcon, CounterClockwiseClockIcon, Cross2Icon, ExitIcon, StarIcon } from "@radix-ui/react-icons";
+import { motion, useReducedMotion } from "motion/react";
+import { Dialog, Tabs } from "radix-ui";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import type { AvatarOf } from "@/components/kid-avatar";
+import { Star } from "@/components/star";
+import { chime } from "@/lib/play";
+import { inkOn, type Screen } from "@/lib/screen";
+import type { KidChore, KidReward, Transaction } from "@/lib/types";
+import { cn } from "@/lib/utils";
+import { Bar, Buddy, Chores, Confetti, Goal, Heading, Nothing, Plate, Week, amount, card, key } from "./blocks";
+import { Scene } from "./Scene";
+
+export type KidTab = "chores" | "rewards" | "history";
+
+export const FONT = { round: "font-round", clean: "font-sans", mono: "font-mono" };
+const ZOOM = { small: 1, medium: 1.1, large: 1.25 };
+const column = "mx-auto w-full max-w-5xl px-5";
+const kidButton =
+  "inline-flex h-12 items-center justify-center gap-2 rounded-2xl bg-(--kid-accent) px-5 font-semibold text-(--kid-accent-ink) disabled:opacity-50";
+
+/**
+ * The whole child-facing app for one Screen setting. It only draws: the kid app feeds it live data,
+ * the parent's editor and the landing page feed it theirs. It fills its parent.
+ */
+export function KidScreen({
+  child,
+  screen,
+  chores,
+  rewards,
+  history,
+  tab,
+  onTab,
+  onDone,
+  onRedeem,
+  onExit,
+}: {
+  child: AvatarOf & { pointBalance: number };
+  screen: Screen;
+  chores: KidChore[];
+  rewards: KidReward[];
+  history: Transaction[];
+  tab: KidTab;
+  onTab: (tab: KidTab) => void;
+  /** Resolve once it is really saved; the party starts after that. */
+  onDone: (chore: KidChore, photo?: File) => Promise<unknown> | void;
+  onRedeem: (reward: KidReward) => Promise<unknown> | void;
+  onExit?: () => void;
+}) {
+  const [root, setRoot] = useState<HTMLElement | null>(null);
+  const [party, setParty] = useState(0);
+  const [photoFor, setPhotoFor] = useState<KidChore | null>(null);
+  const [buying, setBuying] = useState<KidReward | null>(null);
+  const [busy, setBusy] = useState(false);
+  const calm = useReducedMotion();
+
+  useEffect(() => {
+    if (!party) return;
+    const timer = setTimeout(() => setParty(0), 2600);
+    return () => clearTimeout(timer);
+  }, [party]);
+
+  const ink = inkOn(screen.background);
+  const dark = ink === "#ffffff";
+  const style = {
+    "--kid-bg": screen.background,
+    "--kid-ink": ink,
+    "--kid-soft": `color-mix(in srgb, ${ink} 72%, ${screen.background})`,
+    "--kid-line": `color-mix(in srgb, ${ink} 26%, transparent)`,
+    "--kid-edge": `color-mix(in srgb, ${ink} ${dark ? 20 : 13}%, ${screen.background})`,
+    "--kid-card": `color-mix(in srgb, ${screen.background}, #ffffff ${dark ? 9 : 75}%)`,
+    "--kid-star": `color-mix(in srgb, #fdb827 24%, ${screen.background})`,
+    "--kid-accent": screen.accent,
+    "--kid-accent-ink": inkOn(screen.accent),
+    zoom: ZOOM[screen.size],
+    colorScheme: dark ? "dark" : "light",
+  } as CSSProperties;
+
+  /** Runs a save, then celebrates. Errors are already shown by whoever passed the handler. */
+  async function save(action: () => Promise<unknown> | void) {
+    setBusy(true);
+    try {
+      await action();
+      if (screen.sounds) chime();
+      if (screen.celebrate && !calm) setParty((n) => n + 1);
+      setPhotoFor(null);
+      setBuying(null);
+    } catch {
+      // Keep the dialog open so they can try again.
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const tabs = [
+    { id: "chores" as const, label: "Chores", icon: CheckCircledIcon, on: true },
+    { id: "rewards" as const, label: "Rewards", icon: StarIcon, on: screen.rewards },
+    { id: "history" as const, label: "History", icon: CounterClockwiseClockIcon, on: screen.history },
+  ].filter((t) => t.on);
+  const current = tabs.some((t) => t.id === tab) ? tab : "chores";
+
+  const goal = screen.rewards && rewards.length > 0;
+  const order = screen.blocks.filter((b) => b !== "buddy" && (b !== "goal" || goal));
+  const beside = order.length > 1; // on a wide screen everything but the chores moves to a side column
+  const blocks: Record<string, ReactNode> = {
+    week: <Week history={history} />,
+    goal: <Goal rewards={rewards} balance={child.pointBalance} currency={screen.currency} onOpen={() => onTab("rewards")} />,
+    chores: (
+      <Chores
+        chores={chores}
+        screen={screen}
+        wide={!beside}
+        onPick={(chore) => (chore.requiresPhoto ? setPhotoFor(chore) : !busy && save(() => onDone(chore)))}
+      />
+    ),
+  };
+  const picture = screen.scene !== "none";
+
+  return (
+    <Tabs.Root
+      ref={setRoot}
+      value={current}
+      onValueChange={(v) => onTab(v as KidTab)}
+      style={style}
+      className={cn("kid relative flex h-full flex-col overflow-hidden text-[16px] [container-type:size]", FONT[screen.font])}
+    >
+      {party > 0 && <Confetti key={party} />}
+
+      <div className="flex-1 overflow-y-auto">
+        <header className={cn("relative", picture ? "h-58" : "pb-3")}>
+          <Scene scene={screen.scene} onPoke={() => screen.sounds && chime([659])} />
+          <div className={cn(column, "pointer-events-none relative flex h-full flex-col justify-between gap-5 pt-5 *:pointer-events-auto")}>
+            <div className="flex items-start justify-between gap-4">
+              <h1 className="pt-1 text-[28px] leading-9 font-semibold text-balance @2xl:text-[36px] @2xl:leading-10">
+                {screen.greeting.replaceAll("{name}", child.name)}
+              </h1>
+              <div className="flex shrink-0 items-center gap-2">
+                <span className={cn(card, "flex h-11 items-center gap-2 rounded-2xl px-3.5 text-[20px] font-semibold tabular-nums")}>
+                  <Star className="size-6" />
+                  <motion.span key={child.pointBalance} initial={{ y: -6, opacity: 0 }} animate={{ y: 0, opacity: 1 }}>
+                    {child.pointBalance}
+                  </motion.span>
+                  <span className="sr-only">{screen.currency}</span>
+                </span>
+                {onExit && (
+                  <button
+                    type="button"
+                    aria-label="Switch child"
+                    onClick={onExit}
+                    className={cn(card, "grid size-11 place-items-center rounded-2xl text-(--kid-soft) hover:text-(--kid-ink)")}
+                  >
+                    <ExitIcon />
+                  </button>
+                )}
+              </div>
+            </div>
+            {screen.blocks.includes("buddy") && (
+              <div className="flex">
+                <Buddy child={child} screen={screen} chores={chores} rewards={screen.rewards ? rewards : []} />
+              </div>
+            )}
+          </div>
+        </header>
+
+        <div className={cn(column, "pt-5", tabs.length > 1 ? "pb-28" : "pb-8")}>
+          <Tabs.Content
+            value="chores"
+            className={cn("grid gap-7", beside && "@4xl:grid-cols-[1fr_300px] @4xl:grid-rows-[auto_1fr] @4xl:gap-x-6")}
+          >
+            {order.map((b) => (
+              <div
+                key={b}
+                className={cn(
+                  "min-w-0 self-start",
+                  beside && (b === "chores" ? "@4xl:col-start-1 @4xl:row-span-2 @4xl:row-start-1" : "@4xl:col-start-2")
+                )}
+              >
+                {blocks[b]}
+              </div>
+            ))}
+          </Tabs.Content>
+
+          <Tabs.Content value="rewards">
+            <Heading title="Rewards" aside={`You have ${amount(child.pointBalance, screen.currency)}`} />
+            {rewards.length === 0 && <Nothing>No rewards yet</Nothing>}
+            <ul className="grid grid-cols-2 gap-3 @xl:grid-cols-3 @4xl:grid-cols-4">
+              {rewards.map((reward, i) => {
+                const short = reward.pointCost - child.pointBalance;
+                const ready = short <= 0 && !reward.pending;
+                return (
+                  <li key={reward.id} className={cn(card, "flex flex-col p-2")}>
+                    <Plate icon={reward.icon} index={i + 2} className="h-24 w-full text-[52px]" />
+                    <div className="flex flex-1 flex-col justify-between gap-3 px-2 pt-3 pb-2">
+                      <div>
+                        <h3 className="text-[17px] leading-[22px] font-semibold">{reward.title}</h3>
+                        {reward.description && (
+                          <p className="mt-0.5 text-[14px] leading-5 text-(--kid-soft)">{reward.description}</p>
+                        )}
+                      </div>
+                      {ready ? (
+                        <button
+                          type="button"
+                          onClick={() => setBuying(reward)}
+                          className={cn(kidButton, key, "h-11 rounded-xl px-3 text-[15px]")}
+                        >
+                          Get it for {reward.pointCost}
+                        </button>
+                      ) : (
+                        <div className="grid h-11 content-center gap-1.5">
+                          <p className="text-[14px] leading-5 text-(--kid-soft) tabular-nums">
+                            {reward.pending ? "Asked a grown-up" : `${amount(short, screen.currency)} to go`}
+                          </p>
+                          {!reward.pending && <Bar share={child.pointBalance / reward.pointCost} className="h-2" />}
+                        </div>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </Tabs.Content>
+
+          <Tabs.Content value="history">
+            <Heading title="History" />
+            {history.length === 0 && <Nothing>Nothing here yet</Nothing>}
+            <ul className={cn(history.length > 0 && card, "divide-y divide-(--kid-edge)")}>
+              {history.map((t) => (
+                <li key={t.id} className="flex min-h-16 items-center justify-between gap-4 px-4 py-3">
+                  <span className="min-w-0">
+                    <span className="block truncate font-medium">{t.reason}</span>
+                    <span className="text-[14px] text-(--kid-soft)">
+                      {new Date(t.createdAt).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" })}
+                    </span>
+                  </span>
+                  <span className="flex items-center gap-1.5 text-[17px] font-semibold tabular-nums">
+                    {t.amount > 0 ? "+" : "−"}
+                    {Math.abs(t.amount)}
+                    <Star className="size-4" />
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </Tabs.Content>
+        </div>
+      </div>
+
+      {tabs.length > 1 && (
+        <Tabs.List className="absolute inset-x-4 bottom-4 z-10 mx-auto flex max-w-md gap-1 rounded-[20px] border border-(--kid-edge) bg-(--kid-card) p-1.5 shadow-[0_4px_0_var(--kid-edge)]">
+          {tabs.map(({ id, label, icon: Icon }) => (
+            <Tabs.Trigger
+              key={id}
+              value={id}
+              className="flex h-12 flex-1 items-center justify-center gap-2 rounded-[14px] text-[16px] font-medium text-(--kid-soft) transition-colors hover:text-(--kid-ink) data-[state=active]:bg-(--kid-accent) data-[state=active]:font-semibold data-[state=active]:text-(--kid-accent-ink)"
+            >
+              <Icon className="size-[18px] @max-sm:hidden" />
+              {label}
+            </Tabs.Trigger>
+          ))}
+        </Tabs.List>
+      )}
+
+      <KidDialog
+        container={root}
+        open={!!buying}
+        onClose={() => setBuying(null)}
+        title={buying ? `Get ${buying.title}?` : ""}
+        description={buying ? `It costs ${amount(buying.pointCost, screen.currency)}. A grown-up will say yes or no.` : ""}
+      >
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => save(() => onRedeem(buying!))}
+          className={cn(kidButton, key, "w-full")}
+        >
+          Yes, ask for it
+        </button>
+      </KidDialog>
+
+      <KidDialog
+        container={root}
+        open={!!photoFor}
+        onClose={() => setPhotoFor(null)}
+        title={photoFor?.title ?? ""}
+        description="Take a photo to show it is done"
+      >
+        <PhotoPicker busy={busy} onSend={(photo) => save(() => onDone(photoFor!, photo))} />
+      </KidDialog>
+    </Tabs.Root>
+  );
+}
+
+function PhotoPicker({ busy, onSend }: { busy: boolean; onSend: (photo: File) => void }) {
+  const [photo, setPhoto] = useState<{ file: File; url: string } | null>(null);
+  useEffect(() => () => void (photo && URL.revokeObjectURL(photo.url)), [photo]);
+
+  return (
+    <div className="grid gap-3">
+      <label
+        className="grid min-h-40 cursor-pointer place-items-center overflow-hidden rounded-2xl border-2 border-dashed border-(--kid-line) focus-within:border-(--kid-ink)"
+      >
+        {photo ? (
+          // eslint-disable-next-line @next/next/no-img-element -- local preview of a file
+          <img src={photo.url} alt="Your photo" className="max-h-60 w-full object-cover" />
+        ) : (
+          <span className="grid justify-items-center gap-2 text-(--kid-soft)">
+            <CameraIcon className="size-8" />
+            Choose a photo
+          </span>
+        )}
+        <input
+          type="file"
+          accept="image/jpeg,image/png,image/webp,image/gif"
+          capture="environment"
+          className="sr-only"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) setPhoto({ file, url: URL.createObjectURL(file) });
+          }}
+        />
+      </label>
+      <button
+        type="button"
+        disabled={!photo || busy}
+        onClick={() => onSend(photo!.file)}
+        className={cn(kidButton, key, "w-full")}
+      >
+        {busy ? "Sending" : "Send it"}
+      </button>
+    </div>
+  );
+}
+
+/** Portals into the kid screen itself, so it keeps the child's colours and stays inside a preview frame. */
+function KidDialog({
+  container,
+  open,
+  onClose,
+  title,
+  description,
+  children,
+}: {
+  container: HTMLElement | null;
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  description: string;
+  children: ReactNode;
+}) {
+  return (
+    <Dialog.Root open={open} onOpenChange={(o) => !o && onClose()}>
+      <Dialog.Portal container={container}>
+        <Dialog.Overlay className="absolute inset-0 z-30 bg-black/50" />
+        <Dialog.Content className="absolute inset-x-4 bottom-4 z-30 mx-auto max-w-sm rounded-3xl bg-(--kid-bg) p-5 data-[state=open]:animate-in data-[state=open]:slide-in-from-bottom-4">
+          <div className="mb-4 flex items-start justify-between gap-4">
+            <div>
+              <Dialog.Title className="text-xl font-semibold">{title}</Dialog.Title>
+              <Dialog.Description className="mt-1 text-[15px] text-(--kid-soft)">{description}</Dialog.Description>
+            </div>
+            <Dialog.Close aria-label="Close" className={cn(card, "grid size-11 shrink-0 place-items-center rounded-2xl")}>
+              <Cross2Icon />
+            </Dialog.Close>
+          </div>
+          {children}
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}

@@ -6,6 +6,7 @@ import {
   timestamp,
   boolean,
   integer,
+  jsonb,
 } from "drizzle-orm/pg-core";
 
 // ─── Enums ───────────────────────────────────────────────────────────────────
@@ -80,6 +81,8 @@ export const child = pgTable("child", {
   iconStyle: text("icon_style").notNull().default("bottts-neutral"),
   pointBalance: integer("point_balance").notNull().default(0),
   isActive: boolean("is_active").notNull().default(true),
+  // Parent's custom kid screen. null = follow the child's age (see lib/screen.ts).
+  screen: jsonb("screen"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -133,6 +136,7 @@ export const chore = pgTable("chore", {
     .references(() => user.id, { onDelete: "cascade" }),
   title: text("title").notNull(),
   description: text("description"),
+  icon: text("icon"),
   pointValue: integer("point_value").notNull().default(10),
   requiresPhoto: boolean("requires_photo").notNull().default(false),
   autoComplete: boolean("auto_complete").notNull().default(false),
@@ -343,6 +347,8 @@ export const session = pgTable("session", {
   updatedAt: timestamp("updated_at").notNull(),
   ipAddress: text("ip_address"),
   userAgent: text("user_agent"),
+  // Kids are using this device. The parent PIN opens the parent area again.
+  locked: boolean("locked").notNull().default(false),
   userId: text("user_id")
     .notNull()
     .references(() => user.id, { onDelete: "cascade" }),

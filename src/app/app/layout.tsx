@@ -1,195 +1,165 @@
 "use client";
 
-import * as React from "react";
-import "@/styles/globals.css";
-import { ThemeProvider } from "@/components/theme-provider";
-import { Toaster } from "@/components/ui/sonner";
-import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
-import { authClient } from "@/lib/auth/client";
-import { gqlFetch } from "@/lib/graphql/client";
+import {
+  BackpackIcon,
+  CheckCircledIcon,
+  DashboardIcon,
+  DesktopIcon,
+  ExitIcon,
+  GearIcon,
+  HamburgerMenuIcon,
+  ListBulletIcon,
+  MoonIcon,
+  PersonIcon,
+  StarIcon,
+  SunIcon,
+} from "@radix-ui/react-icons";
+import { useQueryClient } from "@tanstack/react-query";
+import { useTheme } from "next-themes";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import {
-  Home,
-  Users,
-  CheckSquare,
-  Gift,
-  ClipboardList,
-  ShoppingBag,
-  Settings,
-  LogOut,
-} from "lucide-react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Logo } from "@/components/star";
+import { Button } from "@/components/ui/button";
+import { Segmented } from "@/components/ui/controls";
+import { authClient } from "@/lib/auth/client";
+import { useGql } from "@/lib/graphql/client";
+import { cn } from "@/lib/utils";
 
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      staleTime: 30_000, // 30 s — avoids refetching on every navigation
-      refetchOnWindowFocus: false,
-    },
-  },
-});
-
-const navItems = [
-  { href: "/app", label: "Dashboard", icon: Home },
-  { href: "/app/children", label: "Children", icon: Users },
-  { href: "/app/chores", label: "Chores", icon: CheckSquare },
-  { href: "/app/rewards", label: "Rewards", icon: Gift },
-  { href: "/app/completions", label: "Completions", icon: ClipboardList },
-  { href: "/app/redemptions", label: "Redemptions", icon: ShoppingBag },
-  { href: "/app/settings", label: "Settings", icon: Settings },
+const NAV = [
+  { href: "/app", label: "This week", icon: DashboardIcon },
+  { href: "/app/approvals", label: "Approvals", icon: CheckCircledIcon },
+  { href: "/app/children", label: "Children", icon: PersonIcon },
+  { href: "/app/chores", label: "Chores", icon: ListBulletIcon },
+  { href: "/app/rewards", label: "Rewards", icon: StarIcon },
+  { href: "/app/settings", label: "Settings", icon: GearIcon },
 ];
 
-function AppSidebar() {
+const noop = () => () => {};
+
+function ThemePicker() {
+  const { theme, setTheme } = useTheme();
+  // The saved theme is only known in the browser.
+  const mounted = useSyncExternalStore(noop, () => true, () => false);
+  return (
+    <Segmented
+      label="Theme"
+      value={mounted ? (theme ?? "") : ""}
+      onValueChange={setTheme}
+      options={[
+        { value: "light", label: <SunIcon aria-label="Light" /> },
+        { value: "dark", label: <MoonIcon aria-label="Dark" /> },
+        { value: "system", label: <DesktopIcon aria-label="Match device" /> },
+      ]}
+    />
+  );
+}
+
+function Sidebar({ waiting }: { waiting: number }) {
   const pathname = usePathname();
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { data: session } = authClient.useSession();
 
-  const { data: pinData } = useQuery({
-    queryKey: ["parentPinStatus"],
-    queryFn: () => gqlFetch<{ parentPinStatus: boolean }>(`query { parentPinStatus }`),
-    staleTime: 5 * 60 * 1000,
-  });
-
-  React.useEffect(() => {
-    if (
-      pinData !== undefined &&
-      pinData.parentPinStatus === false &&
-      !pathname.startsWith("/app/setup-pin")
-    ) {
-      router.replace("/app/setup-pin");
-    }
-  }, [pinData, pathname, router]);
-
-  const handleLogout = async () => {
-    await authClient.signOut();
-    router.push("/");
-  };
-
   return (
-    <aside
-      className="w-56 min-h-screen flex flex-col border-r"
-      style={{
-        background: "oklch(0.17 0.006 285)",
-        borderColor: "rgba(255,255,255,0.06)",
-      }}
-    >
-      {/* Logo */}
-      <div className="px-5 py-5 border-b" style={{ borderColor: "rgba(255,255,255,0.06)" }}>
-        <span className="font-semibold text-white tracking-tight">Mylo</span>
-        {session && (
-          <p className="text-[11px] text-white/30 truncate mt-0.5">{session.user.email}</p>
-        )}
+    <div className="flex h-full flex-col">
+      <div className="flex h-14 shrink-0 items-center border-b px-5">
+        <Link href="/app" className="rounded-lg">
+          <Logo />
+        </Link>
       </div>
-
-      {/* Nav */}
-      <nav className="flex-1 p-2 space-y-0.5 overflow-y-auto">
-        {navItems.map(({ href, label, icon: Icon }) => {
-          const active =
-            pathname === href || (href !== "/app" && pathname.startsWith(href));
+      <nav aria-label="Main" className="grid gap-0.5 p-3">
+        {NAV.map(({ href, label, icon: Icon }) => {
+          const active = href === "/app" ? pathname === href : pathname.startsWith(href);
           return (
             <Link
               key={href}
               href={href}
-              className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm transition-all"
-              style={{
-                color: active ? "white" : "rgba(255,255,255,0.38)",
-                background: active
-                  ? "linear-gradient(135deg, rgba(124,58,237,0.20) 0%, rgba(219,39,119,0.10) 100%)"
-                  : "transparent",
-              }}
-              onMouseEnter={(e) => {
-                if (!active)
-                  (e.currentTarget as HTMLElement).style.color = "rgba(255,255,255,0.7)";
-              }}
-              onMouseLeave={(e) => {
-                if (!active)
-                  (e.currentTarget as HTMLElement).style.color = "rgba(255,255,255,0.38)";
-              }}
+              aria-current={active ? "page" : undefined}
+              className={cn(
+                "flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm transition-colors duration-150",
+                active ? "bg-raised font-medium" : "text-secondary hover:bg-raised hover:text-foreground"
+              )}
             >
-              <Icon
-                className="w-4 h-4 shrink-0"
-                style={{ color: active ? "rgba(167,139,250,1)" : "inherit" }}
-              />
-              {label}
+              <Icon className={cn("shrink-0", !active && "text-muted")} />
+              <span className="flex-1">{label}</span>
+              {href === "/app/approvals" && waiting > 0 && (
+                <span className="font-mono text-[12px] text-accent tabular-nums">{waiting}</span>
+              )}
             </Link>
           );
         })}
       </nav>
-
-      {/* Sign out */}
-      <div className="p-2 border-t" style={{ borderColor: "rgba(255,255,255,0.06)" }}>
-        <button
-          onClick={handleLogout}
-          className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm w-full transition-colors"
-          style={{ color: "rgba(255,255,255,0.28)" }}
-          onMouseEnter={(e) =>
-            ((e.currentTarget as HTMLElement).style.color = "rgba(255,255,255,0.6)")
-          }
-          onMouseLeave={(e) =>
-            ((e.currentTarget as HTMLElement).style.color = "rgba(255,255,255,0.28)")
-          }
-        >
-          <LogOut className="w-4 h-4 shrink-0" />
-          Sign out
-        </button>
-      </div>
-    </aside>
-  );
-}
-
-function AppShell({ children }: { children: React.ReactNode }) {
-  const pathname = usePathname();
-  const isSetupPin = pathname.startsWith("/app/setup-pin");
-
-  return (
-    <div
-      className="flex min-h-screen"
-      style={{ background: "oklch(0.20 0.005 285)" }}
-    >
-      <div
-        className="pointer-events-none fixed inset-0 z-0"
-        style={{
-          backgroundImage:
-            "radial-gradient(circle, rgba(255,255,255,0.03) 1px, transparent 1px)",
-          backgroundSize: "28px 28px",
-        }}
-      />
-      {!isSetupPin && <AppSidebar />}
-      <main
-        className="relative z-10 flex-1 flex flex-col overflow-auto text-white"
-        style={{ padding: isSetupPin ? "0" : "2.5rem 3rem" }}
-      >
-        <div className="flex-1 pb-16">
-          {children}
+      <div className="mt-auto grid gap-3 border-t p-3">
+        <Button variant="outline" asChild>
+          <Link href={`/family?p=${session?.user.id ?? ""}`}>
+            <BackpackIcon />
+            Open kids&apos; screen
+          </Link>
+        </Button>
+        <ThemePicker />
+        <div className="flex items-center justify-between gap-2 pl-2.5">
+          <span className="truncate text-[13px] text-muted">{session?.user.email}</span>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Sign out"
+            onClick={async () => {
+              await authClient.signOut();
+              queryClient.clear();
+              router.push("/");
+            }}
+          >
+            <ExitIcon />
+          </Button>
         </div>
-      </main>
+      </div>
     </div>
   );
 }
 
-export default function AppLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+export default function AppLayout({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const [menuOn, setMenuOn] = useState<string | null>(null); // the page it was opened on, so navigating closes it
+  const menuOpen = menuOn === pathname;
+  const { data } = useGql<{
+    parentPinStatus: boolean;
+    pendingCompletions: { id: string }[];
+    pendingRedemptions: { id: string }[];
+  }>(`query { parentPinStatus pendingCompletions { id } pendingRedemptions { id } }`);
+  const settingUp = pathname === "/app/setup-pin";
+
+  useEffect(() => {
+    if (data?.parentPinStatus === false && !settingUp) router.replace("/app/setup-pin");
+  }, [data, settingUp, router]);
+
+  if (settingUp) return children;
+
+  const waiting = (data?.pendingCompletions.length ?? 0) + (data?.pendingRedemptions.length ?? 0);
   return (
-    <>
-      <html lang="en" suppressHydrationWarning>
-        <head />
-        <body>
-          <QueryClientProvider client={queryClient}>
-            <ThemeProvider
-              attribute="class"
-              defaultTheme="dark"
-              enableSystem={false}
-              disableTransitionOnChange
-            >
-              <AppShell>{children}</AppShell>
-              <Toaster />
-            </ThemeProvider>
-          </QueryClientProvider>
-        </body>
-      </html>
-    </>
+    <div className="min-h-dvh lg:grid lg:grid-cols-[248px_1fr]">
+      <header className="sticky top-0 z-40 flex h-14 items-center justify-between border-b bg-surface px-4 lg:hidden">
+        <Logo />
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="Menu"
+          aria-expanded={menuOpen}
+          onClick={() => setMenuOn(menuOpen ? null : pathname)}
+        >
+          <HamburgerMenuIcon />
+        </Button>
+      </header>
+      <aside
+        className={cn(
+          "bg-surface lg:sticky lg:top-0 lg:block lg:h-dvh lg:border-r",
+          menuOpen ? "border-b" : "hidden"
+        )}
+      >
+        <Sidebar waiting={waiting} />
+      </aside>
+      <main className="flex min-w-0 flex-col">{children}</main>
+    </div>
   );
 }

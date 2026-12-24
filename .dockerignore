@@ -1,0 +1,9 @@
+.git
+.next
+.playwright-mcp
+node_modules
+uploads
+.env*
+*.md
+Dockerfile
+docker-compose*.yml

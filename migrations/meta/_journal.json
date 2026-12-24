@@ -22,6 +22,20 @@
       "when": 1772137854353,
       "tag": "0002_glamorous_terror",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798089024215,
+      "tag": "0003_kid_screens",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798114367204,
+      "tag": "0004_device_lock",
+      "breakpoints": true
     }
   ]
 }

@@ -1,147 +1,58 @@
-import { Document, Page, Text, View, StyleSheet, Image } from "@react-pdf/renderer";
+import { Document, Page, Path, StyleSheet, Svg, Text, View } from "@react-pdf/renderer";
 
-const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const LINE = "#d4d4d4";
 
-const styles = StyleSheet.create({
-  page: {
-    padding: 32,
-    backgroundColor: "#fafafa",
-    fontFamily: "Helvetica",
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: 20,
-    gap: 12,
-  },
-  avatar: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-  },
-  headerText: {
-    flex: 1,
-  },
-  title: {
-    fontSize: 20,
-    fontFamily: "Helvetica-Bold",
-    color: "#1a1a2e",
-  },
-  subtitle: {
-    fontSize: 11,
-    color: "#666",
-    marginTop: 2,
-  },
-  table: {
-    marginTop: 8,
-  },
-  tableHeader: {
-    flexDirection: "row",
-    backgroundColor: "#6c63ff",
-    borderRadius: 6,
-    marginBottom: 2,
-  },
-  choreHeaderCell: {
-    flex: 3,
-    padding: 6,
-    color: "white",
-    fontSize: 10,
-    fontFamily: "Helvetica-Bold",
-  },
-  dayHeaderCell: {
-    flex: 1,
-    padding: 6,
-    color: "white",
-    fontSize: 10,
-    fontFamily: "Helvetica-Bold",
-    textAlign: "center",
-  },
-  row: {
-    flexDirection: "row",
-    marginBottom: 2,
-    borderRadius: 4,
-    backgroundColor: "white",
-    borderWidth: 1,
-    borderColor: "#e8e8f0",
-  },
-  rowAlt: {
-    backgroundColor: "#f5f5ff",
-  },
-  choreCell: {
-    flex: 3,
-    padding: 6,
-    fontSize: 9,
-    color: "#333",
-  },
-  chorePoints: {
-    fontSize: 8,
-    color: "#6c63ff",
-    marginTop: 1,
-  },
-  dayCell: {
-    flex: 1,
-    padding: 6,
-    alignItems: "center",
-    justifyContent: "center",
-    borderLeftWidth: 1,
-    borderLeftColor: "#e8e8f0",
-  },
-  checkbox: {
-    width: 14,
-    height: 14,
-    borderWidth: 1.5,
-    borderColor: "#6c63ff",
-    borderRadius: 3,
-  },
+const s = StyleSheet.create({
+  page: { padding: 36, fontFamily: "Helvetica", fontSize: 12, color: "#171717" },
+  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 20 },
+  title: { fontSize: 28, fontFamily: "Helvetica-Bold" },
+  week: { color: "#525252" },
+  row: { flexDirection: "row", borderBottomWidth: 1, borderColor: LINE },
+  chore: { flex: 3, paddingVertical: 10, paddingRight: 8 },
+  points: { fontSize: 10, color: "#707070", marginTop: 2 },
+  day: { flex: 1, alignItems: "center", justifyContent: "center", borderLeftWidth: 1, borderColor: LINE },
 });
 
-interface ChoreChartProps {
-  childName: string;
-  avatarDataUri?: string;
-  weekLabel: string;
-  chores: Array<{ id: string; title: string; pointValue: number }>;
-}
-
-export default function ChoreChartDocument({ childName, avatarDataUri, weekLabel, chores }: ChoreChartProps) {
+/** A paper version of the chart: colour in a star for each day a chore is done. */
+// shortcut: Helvetica only covers Western European letters, register a font file if names need more.
+export function ChoreChartDocument({ name, chores }: { name: string; chores: { id: string; title: string; pointValue: number }[] }) {
   return (
-    <Document>
-      <Page size="A4" orientation="landscape" style={styles.page}>
-        <View style={styles.header}>
-          {avatarDataUri && <Image src={avatarDataUri} style={styles.avatar} />}
-          <View style={styles.headerText}>
-            <Text style={styles.title}>{childName}&apos;s Chore Chart</Text>
-            <Text style={styles.subtitle}>{weekLabel}</Text>
-          </View>
+    <Document title={`${name} chore chart`}>
+      <Page size="A4" orientation="landscape" style={s.page}>
+        <View style={s.header}>
+          <Text style={s.title}>{name}</Text>
+          <Text style={s.week}>Week of ____________</Text>
         </View>
-
-        <View style={styles.table}>
-          <View style={styles.tableHeader}>
-            <Text style={styles.choreHeaderCell}>Chore</Text>
-            {DAYS.map((d) => (
-              <Text key={d} style={styles.dayHeaderCell}>{d}</Text>
-            ))}
-          </View>
-
-          {chores.map((chore, i) => (
-            <View key={chore.id} style={[styles.row, i % 2 === 1 ? styles.rowAlt : {}]}>
-              <View style={styles.choreCell}>
-                <Text>{chore.title}</Text>
-                <Text style={styles.chorePoints}>⭐ {chore.pointValue} pts</Text>
-              </View>
-              {DAYS.map((d) => (
-                <View key={d} style={styles.dayCell}>
-                  <View style={styles.checkbox} />
-                </View>
-              ))}
+        <View style={s.row} fixed>
+          <Text style={s.chore}>Chore</Text>
+          {DAYS.map((d) => (
+            <View key={d} style={s.day}>
+              <Text>{d}</Text>
             </View>
           ))}
-
-          {chores.length === 0 && (
-            <View style={styles.row}>
-              <Text style={{ padding: 12, fontSize: 10, color: "#999" }}>No chores assigned.</Text>
-            </View>
-          )}
         </View>
+        {chores.map((chore) => (
+          <View key={chore.id} style={s.row} wrap={false}>
+            <View style={s.chore}>
+              <Text>{chore.title}</Text>
+              <Text style={s.points}>{chore.pointValue} points</Text>
+            </View>
+            {DAYS.map((d) => (
+              <View key={d} style={s.day}>
+                <Svg viewBox="0 0 24 24" width={24} height={24}>
+                  <Path
+                    d="M12 1c.7 6.4 3.9 10 11 11-7.1 1-10.3 4.6-11 11-.7-6.4-3.9-10-11-11 7.1-1 10.3-4.6 11-11Z"
+                    stroke="#a3a3a3"
+                    strokeWidth={1}
+                    fill="none"
+                  />
+                </Svg>
+              </View>
+            ))}
+          </View>
+        ))}
+        {chores.length === 0 && <Text style={{ paddingVertical: 12, color: "#707070" }}>No chores yet</Text>}
       </Page>
     </Document>
   );

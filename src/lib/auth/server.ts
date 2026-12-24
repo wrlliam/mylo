@@ -12,6 +12,10 @@ export const auth = betterAuth({
     schema: { user, session, account, verification },
   }),
   plugins: [bearer()],
+  session: {
+    // `input: false` keeps the browser from unlocking itself, only verifyParentPin does.
+    additionalFields: { locked: { type: "boolean", required: false, defaultValue: false, input: false } },
+  },
   emailAndPassword: {
     enabled: true,
     sendResetPassword: async ({ user, url }) => {

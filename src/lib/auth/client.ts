@@ -2,6 +2,5 @@
 
 import { createAuthClient } from "better-auth/react";
 
-export const authClient = createAuthClient({
-  baseURL: process.env.NEXT_PUBLIC_API_URL,
-});
+// No baseURL: requests go to whatever address the page was opened on, so one image fits any domain.
+export const authClient = createAuthClient();

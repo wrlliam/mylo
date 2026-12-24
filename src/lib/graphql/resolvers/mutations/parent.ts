@@ -1,3 +1,4 @@
+import { GraphQLError } from "graphql";
 import { builder } from "../../builder";
 import { db } from "@/lib/db";
 import {
@@ -10,12 +11,12 @@ import {
   pointTransaction,
   parentAccount,
 } from "@/lib/db/schema";
-import { and, eq, inArray } from "drizzle-orm";
-import { hashPin } from "@/lib/auth/child";
+import { and, eq, gte, sql } from "drizzle-orm";
+import { checkPin, hashPin } from "@/lib/auth/pin";
 import { ChildType } from "../../types/child";
 import { ChoreType, ChoreCompletionType } from "../../types/chore";
 import { RewardType, RewardRedemptionType } from "../../types/reward";
-import { createPresignedUpload } from "@/lib/storage";
+import { screenSchema } from "@/lib/screen-schema";
 
 // ─── Child Mutations ──────────────────────────────────────────────────────────
 
@@ -47,6 +48,7 @@ const CreateChoreInput = builder.inputType("CreateChoreInput", {
   fields: (t) => ({
     title: t.string({ required: true }),
     description: t.string(),
+    icon: t.string(),
     pointValue: t.int(),
     requiresPhoto: t.boolean(),
     autoComplete: t.boolean(),
@@ -64,6 +66,7 @@ const UpdateChoreInput = builder.inputType("UpdateChoreInput", {
   fields: (t) => ({
     title: t.string(),
     description: t.string(),
+    icon: t.string(),
     pointValue: t.int(),
     requiresPhoto: t.boolean(),
     autoComplete: t.boolean(),
@@ -103,18 +106,8 @@ const UpdateRewardInput = builder.inputType("UpdateRewardInput", {
   }),
 });
 
-// ─── Presigned Upload Result ──────────────────────────────────────────────────
-
-type PresignedUploadResultShape = { uploadUrl: string; fileUrl: string };
-
-const PresignedUploadResult = builder
-  .objectRef<PresignedUploadResultShape>("PresignedUploadResult")
-  .implement({
-    fields: (t) => ({
-      uploadUrl: t.exposeString("uploadUrl"),
-      fileUrl: t.exposeString("fileUrl"),
-    }),
-  });
+// Signing in again proves who you are, so for this long it stands in for a forgotten PIN.
+const FRESH_SIGN_IN_MS = 10 * 60 * 1000;
 
 // ─── Mutations ────────────────────────────────────────────────────────────────
 
@@ -124,7 +117,7 @@ builder.mutationFields((t) => ({
     type: ChildType,
     args: { input: t.arg({ type: CreateChildInput, required: true }) },
     resolve: async (_root, args, ctx) => {
-      if (!ctx.parent) throw new Error("Not authenticated");
+      if (!ctx.parent) throw new GraphQLError("Not authenticated");
       const { name, age, iconSeed, iconStyle, pinEnabled, pin } = args.input;
       let hashedPin: string | null = null;
       if (pinEnabled && pin) {
@@ -153,7 +146,7 @@ builder.mutationFields((t) => ({
       input: t.arg({ type: UpdateChildInput, required: true }),
     },
     resolve: async (_root, args, ctx) => {
-      if (!ctx.parent) throw new Error("Not authenticated");
+      if (!ctx.parent) throw new GraphQLError("Not authenticated");
       const { name, age, iconSeed, iconStyle, pinEnabled, pin } = args.input;
       const updates: Partial<typeof child.$inferInsert> = {};
       if (name !== null && name !== undefined) updates.name = name;
@@ -168,7 +161,29 @@ builder.mutationFields((t) => ({
         .set(updates)
         .where(and(eq(child.id, args.id), eq(child.parentId, ctx.parent.user.id)))
         .returning();
-      if (!updated) throw new Error("Child not found");
+      if (!updated) throw new GraphQLError("Child not found");
+      return updated;
+    },
+  }),
+
+  /** `screen` is a JSON string, or null to go back to following the child's age. */
+  updateChildScreen: t.field({
+    type: ChildType,
+    args: { id: t.arg.string({ required: true }), screen: t.arg.string() },
+    resolve: async (_root, args, ctx) => {
+      if (!ctx.parent) throw new GraphQLError("Not authenticated");
+      let screen = null;
+      if (args.screen) {
+        const parsed = screenSchema.safeParse(JSON.parse(args.screen));
+        if (!parsed.success) throw new GraphQLError(parsed.error.issues[0].message);
+        screen = parsed.data;
+      }
+      const [updated] = await db
+        .update(child)
+        .set({ screen })
+        .where(and(eq(child.id, args.id), eq(child.parentId, ctx.parent.user.id)))
+        .returning();
+      if (!updated) throw new GraphQLError("Child not found");
       return updated;
     },
   }),
@@ -176,7 +191,7 @@ builder.mutationFields((t) => ({
   deleteChild: t.boolean({
     args: { id: t.arg.string({ required: true }) },
     resolve: async (_root, args, ctx) => {
-      if (!ctx.parent) throw new Error("Not authenticated");
+      if (!ctx.parent) throw new GraphQLError("Not authenticated");
       await db
         .update(child)
         .set({ isActive: false })
@@ -190,7 +205,7 @@ builder.mutationFields((t) => ({
     type: ChoreType,
     args: { input: t.arg({ type: CreateChoreInput, required: true }) },
     resolve: async (_root, args, ctx) => {
-      if (!ctx.parent) throw new Error("Not authenticated");
+      if (!ctx.parent) throw new GraphQLError("Not authenticated");
       const { assignedChildIds, assignmentType, recurringType, ...rest } = args.input;
       const [newChore] = await db
         .insert(chore)
@@ -198,6 +213,7 @@ builder.mutationFields((t) => ({
           parentId: ctx.parent.user.id,
           title: rest.title,
           description: rest.description ?? null,
+          icon: rest.icon ?? null,
           pointValue: rest.pointValue ?? 10,
           requiresPhoto: rest.requiresPhoto ?? false,
           autoComplete: rest.autoComplete ?? false,
@@ -226,11 +242,12 @@ builder.mutationFields((t) => ({
       input: t.arg({ type: UpdateChoreInput, required: true }),
     },
     resolve: async (_root, args, ctx) => {
-      if (!ctx.parent) throw new Error("Not authenticated");
+      if (!ctx.parent) throw new GraphQLError("Not authenticated");
       const { assignedChildIds, assignmentType, recurringType, isActive, ...rest } = args.input;
       const updates: Partial<typeof chore.$inferInsert> = {};
       if (rest.title !== null && rest.title !== undefined) updates.title = rest.title;
       if (rest.description !== null && rest.description !== undefined) updates.description = rest.description;
+      if (rest.icon !== null && rest.icon !== undefined) updates.icon = rest.icon;
       if (rest.pointValue !== null && rest.pointValue !== undefined) updates.pointValue = rest.pointValue;
       if (rest.requiresPhoto !== null && rest.requiresPhoto !== undefined) updates.requiresPhoto = rest.requiresPhoto;
       if (rest.autoComplete !== null && rest.autoComplete !== undefined) updates.autoComplete = rest.autoComplete;
@@ -247,7 +264,7 @@ builder.mutationFields((t) => ({
         .set(updates)
         .where(and(eq(chore.id, args.id), eq(chore.parentId, ctx.parent.user.id)))
         .returning();
-      if (!updated) throw new Error("Chore not found");
+      if (!updated) throw new GraphQLError("Chore not found");
 
       if (assignedChildIds !== null && assignedChildIds !== undefined) {
         await db.delete(choreAssignment).where(eq(choreAssignment.choreId, args.id));
@@ -268,20 +285,20 @@ builder.mutationFields((t) => ({
       hidden: t.arg.boolean({ required: true }),
     },
     resolve: async (_root, args, ctx) => {
-      if (!ctx.parent) throw new Error("Not authenticated");
+      if (!ctx.parent) throw new GraphQLError("Not authenticated");
       const [updated] = await db
         .update(chore)
         .set({ isHidden: args.hidden })
         .where(and(eq(chore.id, args.id), eq(chore.parentId, ctx.parent.user.id)))
         .returning();
-      if (!updated) throw new Error("Chore not found");
+      if (!updated) throw new GraphQLError("Chore not found");
       return updated;
     },
   }),
 
   clearAllChores: t.boolean({
     resolve: async (_root, _args, ctx) => {
-      if (!ctx.parent) throw new Error("Not authenticated");
+      if (!ctx.parent) throw new GraphQLError("Not authenticated");
       await db
         .update(chore)
         .set({ isActive: false })
@@ -293,11 +310,11 @@ builder.mutationFields((t) => ({
   clearChildChores: t.boolean({
     args: { childId: t.arg.string({ required: true }) },
     resolve: async (_root, args, ctx) => {
-      if (!ctx.parent) throw new Error("Not authenticated");
+      if (!ctx.parent) throw new GraphQLError("Not authenticated");
       const childRecord = await db.query.child.findFirst({
         where: and(eq(child.id, args.childId), eq(child.parentId, ctx.parent.user.id)),
       });
-      if (!childRecord) throw new Error("Child not found");
+      if (!childRecord) throw new GraphQLError("Child not found");
       await db.delete(choreAssignment).where(eq(choreAssignment.childId, args.childId));
       return true;
     },
@@ -310,56 +327,46 @@ builder.mutationFields((t) => ({
       approved: t.arg.boolean({ required: true }),
     },
     resolve: async (_root, args, ctx) => {
-      if (!ctx.parent) throw new Error("Not authenticated");
+      if (!ctx.parent) throw new GraphQLError("Not authenticated");
       const completion = await db.query.choreCompletion.findFirst({
         where: eq(choreCompletion.id, args.id),
       });
-      if (!completion) throw new Error("Completion not found");
+      if (!completion) throw new GraphQLError("Completion not found");
 
       const choreRecord = await db.query.chore.findFirst({
         where: eq(chore.id, completion.choreId),
       });
       if (!choreRecord || choreRecord.parentId !== ctx.parent.user.id) {
-        throw new Error("Not authorized");
+        throw new GraphQLError("Not authorized");
       }
 
       const status = args.approved ? "approved" : "rejected";
       const pointsAwarded = args.approved ? choreRecord.pointValue : 0;
 
-      const [updated] = await db
-        .update(choreCompletion)
-        .set({ status, pointsAwarded, reviewedAt: new Date() })
-        .where(eq(choreCompletion.id, args.id))
-        .returning();
+      return db.transaction(async (tx) => {
+        // Matching on "submitted" means a double click cannot award the points twice.
+        const [updated] = await tx
+          .update(choreCompletion)
+          .set({ status, pointsAwarded, reviewedAt: new Date() })
+          .where(and(eq(choreCompletion.id, args.id), eq(choreCompletion.status, "submitted")))
+          .returning();
+        if (!updated) throw new GraphQLError("Already reviewed");
 
-      if (args.approved) {
-        await db.transaction(async (tx) => {
+        if (args.approved) {
           await tx.insert(pointTransaction).values({
             childId: completion.childId,
             amount: choreRecord.pointValue,
-            reason: `Completed: ${choreRecord.title}`,
+            reason: choreRecord.title,
             referenceId: completion.id,
             referenceType: "chore",
           });
           await tx
             .update(child)
-            .set({ pointBalance: choreRecord.pointValue })
-            .where(eq(child.id, completion.childId));
-          // Note: We'd normally use sql`point_balance + ${choreRecord.pointValue}` but keeping simple
-        });
-        // Update balance properly
-        const childRecord = await db.query.child.findFirst({
-          where: eq(child.id, completion.childId),
-        });
-        if (childRecord) {
-          await db
-            .update(child)
-            .set({ pointBalance: childRecord.pointBalance + choreRecord.pointValue })
+            .set({ pointBalance: sql`${child.pointBalance} + ${choreRecord.pointValue}` })
             .where(eq(child.id, completion.childId));
         }
-      }
-
-      return updated;
+        return updated;
+      });
     },
   }),
 
@@ -368,7 +375,7 @@ builder.mutationFields((t) => ({
     type: RewardType,
     args: { input: t.arg({ type: CreateRewardInput, required: true }) },
     resolve: async (_root, args, ctx) => {
-      if (!ctx.parent) throw new Error("Not authenticated");
+      if (!ctx.parent) throw new GraphQLError("Not authenticated");
       const [newReward] = await db
         .insert(reward)
         .values({
@@ -392,7 +399,7 @@ builder.mutationFields((t) => ({
       input: t.arg({ type: UpdateRewardInput, required: true }),
     },
     resolve: async (_root, args, ctx) => {
-      if (!ctx.parent) throw new Error("Not authenticated");
+      if (!ctx.parent) throw new GraphQLError("Not authenticated");
       const updates: Partial<typeof reward.$inferInsert> = {};
       if (args.input.title) updates.title = args.input.title;
       if (args.input.description !== null && args.input.description !== undefined) updates.description = args.input.description;
@@ -410,7 +417,7 @@ builder.mutationFields((t) => ({
         .set(updates)
         .where(and(eq(reward.id, args.id), eq(reward.parentId, ctx.parent.user.id)))
         .returning();
-      if (!updated) throw new Error("Reward not found");
+      if (!updated) throw new GraphQLError("Reward not found");
       return updated;
     },
   }),
@@ -418,7 +425,7 @@ builder.mutationFields((t) => ({
   deleteReward: t.boolean({
     args: { id: t.arg.string({ required: true }) },
     resolve: async (_root, args, ctx) => {
-      if (!ctx.parent) throw new Error("Not authenticated");
+      if (!ctx.parent) throw new GraphQLError("Not authenticated");
       await db
         .update(reward)
         .set({ isActive: false })
@@ -434,48 +441,45 @@ builder.mutationFields((t) => ({
       approved: t.arg.boolean({ required: true }),
     },
     resolve: async (_root, args, ctx) => {
-      if (!ctx.parent) throw new Error("Not authenticated");
+      if (!ctx.parent) throw new GraphQLError("Not authenticated");
       const redemption = await db.query.rewardRedemption.findFirst({
         where: eq(rewardRedemption.id, args.id),
       });
-      if (!redemption) throw new Error("Redemption not found");
+      if (!redemption) throw new GraphQLError("Redemption not found");
 
       const rewardRecord = await db.query.reward.findFirst({
         where: eq(reward.id, redemption.rewardId),
       });
       if (!rewardRecord || rewardRecord.parentId !== ctx.parent.user.id) {
-        throw new Error("Not authorized");
+        throw new GraphQLError("Not authorized");
       }
 
       const status = args.approved ? "approved" : "rejected";
-      const [updated] = await db
-        .update(rewardRedemption)
-        .set({ status, reviewedAt: new Date() })
-        .where(eq(rewardRedemption.id, args.id))
-        .returning();
+      return db.transaction(async (tx) => {
+        const [updated] = await tx
+          .update(rewardRedemption)
+          .set({ status, reviewedAt: new Date() })
+          .where(and(eq(rewardRedemption.id, args.id), eq(rewardRedemption.status, "pending")))
+          .returning();
+        if (!updated) throw new GraphQLError("Already reviewed");
 
-      if (args.approved) {
-        const childRecord = await db.query.child.findFirst({
-          where: eq(child.id, redemption.childId),
-        });
-        if (childRecord) {
-          await db.transaction(async (tx) => {
-            await tx.insert(pointTransaction).values({
-              childId: redemption.childId,
-              amount: -redemption.pointsSpent,
-              reason: `Redeemed: ${rewardRecord.title}`,
-              referenceId: redemption.id,
-              referenceType: "reward",
-            });
-            await tx
-              .update(child)
-              .set({ pointBalance: childRecord.pointBalance - redemption.pointsSpent })
-              .where(eq(child.id, redemption.childId));
+        if (args.approved) {
+          const [paid] = await tx
+            .update(child)
+            .set({ pointBalance: sql`${child.pointBalance} - ${redemption.pointsSpent}` })
+            .where(and(eq(child.id, redemption.childId), gte(child.pointBalance, redemption.pointsSpent)))
+            .returning({ id: child.id });
+          if (!paid) throw new GraphQLError("They no longer have enough points for this");
+          await tx.insert(pointTransaction).values({
+            childId: redemption.childId,
+            amount: -redemption.pointsSpent,
+            reason: rewardRecord.title,
+            referenceId: redemption.id,
+            referenceType: "reward",
           });
         }
-      }
-
-      return updated;
+        return updated;
+      });
     },
   }),
 
@@ -486,11 +490,11 @@ builder.mutationFields((t) => ({
       reason: t.arg.string({ required: true }),
     },
     resolve: async (_root, args, ctx) => {
-      if (!ctx.parent) throw new Error("Not authenticated");
+      if (!ctx.parent) throw new GraphQLError("Not authenticated");
       const childRecord = await db.query.child.findFirst({
         where: and(eq(child.id, args.childId), eq(child.parentId, ctx.parent.user.id)),
       });
-      if (!childRecord) throw new Error("Child not found");
+      if (!childRecord) throw new GraphQLError("Child not found");
       await db.transaction(async (tx) => {
         await tx.insert(pointTransaction).values({
           childId: args.childId,
@@ -500,7 +504,7 @@ builder.mutationFields((t) => ({
         });
         await tx
           .update(child)
-          .set({ pointBalance: childRecord.pointBalance + args.amount })
+          .set({ pointBalance: sql`${child.pointBalance} + ${args.amount}` })
           .where(eq(child.id, args.childId));
       });
       return true;
@@ -513,16 +517,16 @@ builder.mutationFields((t) => ({
       newPin: t.arg.string({ required: true }),
     },
     resolve: async (_root, args, ctx) => {
-      if (!ctx.parent) throw new Error("Not authenticated");
-      const { hashPin, verifyPin } = await import("@/lib/auth/child");
+      if (!ctx.parent || !ctx.session) throw new GraphQLError("Not authenticated");
       const account = await db.query.parentAccount.findFirst({
         where: eq(parentAccount.id, ctx.parent.user.id),
       });
 
-      if (account?.pin && account.pinEnabled) {
-        if (!args.currentPin) throw new Error("Current PIN required");
-        const valid = await verifyPin(args.currentPin, account.pin);
-        if (!valid) throw new Error("Invalid current PIN");
+      const freshSignIn = Date.now() - ctx.session.session.createdAt.getTime() < FRESH_SIGN_IN_MS;
+      if (account?.pin && account.pinEnabled && (args.currentPin || !freshSignIn)) {
+        if (!args.currentPin) throw new GraphQLError("Type your current PIN. Forgot it? Sign out, sign in and try again");
+        const valid = await checkPin(account.id, args.currentPin, account.pin);
+        if (!valid) throw new GraphQLError("Invalid current PIN");
       }
 
       const hashed = await hashPin(args.newPin);
@@ -534,18 +538,6 @@ builder.mutationFields((t) => ({
           set: { pin: hashed, pinEnabled: true },
         });
       return true;
-    },
-  }),
-
-  createPresignedUpload: t.field({
-    type: PresignedUploadResult,
-    args: {
-      filename: t.arg.string({ required: true }),
-      contentType: t.arg.string({ required: true }),
-    },
-    resolve: async (_root, args, ctx) => {
-      if (!ctx.parent && !ctx.child) throw new Error("Not authenticated");
-      return createPresignedUpload(args.filename, args.contentType);
     },
   }),
 }));

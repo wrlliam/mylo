@@ -1,158 +1,119 @@
 "use client";
 
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { gqlFetch } from "@/lib/graphql/client";
-import ChoreCard from "@/components/app/ChoreCard";
-import ChoreForm from "@/components/app/ChoreForm";
-import { toast } from "sonner";
+import { EyeNoneIcon, EyeOpenIcon, Pencil1Icon, PlusIcon, TrashIcon } from "@radix-ui/react-icons";
 import { useState } from "react";
-import { motion, AnimatePresence } from "motion/react";
-import { Plus } from "lucide-react";
+import { ChoreDialog } from "@/components/app/ChoreDialog";
+import { Empty, PageHeader, Rows, RowsLoading, row } from "@/components/app/page";
+import { Star } from "@/components/star";
+import { Button } from "@/components/ui/button";
+import { Confirm } from "@/components/ui/dialog";
+import { MenuItem, RowMenu } from "@/components/ui/menu";
+import { useGql, useGqlMutation } from "@/lib/graphql/client";
+import { CHILD_FIELDS, CHORE_FIELDS, type Child, type Chore } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
-const ease = [0.21, 0.47, 0.32, 0.98] as const;
+const OFTEN = { none: "Once", daily: "Daily", weekly: "Weekly", monthly: "Monthly" };
 
-const CHORES_QUERY = `
-  query {
-    chores {
-      id title description pointValue requiresPhoto autoComplete
-      assignmentType isHidden recurringType
-    }
-    children { id name }
-  }
-`;
+function who(chore: Chore, children: Child[]) {
+  if (chore.assignmentType === "age_range") return `Ages ${chore.minAge || 1} to ${chore.maxAge || 18}`;
+  if (chore.assignmentType === "all") return "Everyone";
+  const names = children.filter((c) => chore.assignedChildIds.includes(c.id)).map((c) => c.name);
+  return names.length ? new Intl.ListFormat("en").format(names) : "Nobody yet";
+}
 
 export default function ChoresPage() {
-  const queryClient = useQueryClient();
-  const [showForm, setShowForm] = useState(false);
-
-  const { data, isLoading } = useQuery({
-    queryKey: ["chores"],
-    queryFn: () =>
-      gqlFetch<{
-        chores: Array<{
-          id: string; title: string; description: string | null;
-          pointValue: number; requiresPhoto: boolean; autoComplete: boolean;
-          assignmentType: string; isHidden: boolean; recurringType: string;
-        }>;
-        children: Array<{ id: string; name: string }>;
-      }>(CHORES_QUERY),
-  });
-
-  const createMutation = useMutation({
-    mutationFn: (input: Record<string, unknown>) =>
-      gqlFetch(`mutation CreateChore($input: CreateChoreInput!) { createChore(input: $input) { id } }`, { input }),
-    onSuccess: () => {
-      toast.success("Chore created");
-      queryClient.invalidateQueries({ queryKey: ["chores"] });
-      setShowForm(false);
-    },
-    onError: (err: Error) => toast.error(err.message),
-  });
-
-  const toggleHiddenMutation = useMutation({
-    mutationFn: ({ id, hidden }: { id: string; hidden: boolean }) =>
-      gqlFetch(`mutation ToggleHidden($id: String!, $hidden: Boolean!) { toggleChoreHidden(id: $id, hidden: $hidden) { id isHidden } }`, { id, hidden }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["chores"] }),
-  });
-
-  const clearAllMutation = useMutation({
-    mutationFn: () => gqlFetch(`mutation { clearAllChores }`),
-    onSuccess: () => {
-      toast.success("All chores cleared");
-      queryClient.invalidateQueries({ queryKey: ["chores"] });
-    },
-  });
-
-  const chores = data?.chores ?? [];
-  const children = data?.children ?? [];
+  const { data } = useGql<{ chores: Chore[]; children: Child[] }>(
+    `query { chores { ${CHORE_FIELDS} } children { ${CHILD_FIELDS} } }`
+  );
+  const [editing, setEditing] = useState<Chore | "new" | null>(null);
+  const [removing, setRemoving] = useState<Chore | "all" | null>(null);
+  const hide = useGqlMutation<{ id: string; hidden: boolean }>(
+    `mutation ($id: String!, $hidden: Boolean!) { toggleChoreHidden(id: $id, hidden: $hidden) { id } }`,
+    ({ hidden }) => (hidden ? "Hidden from the kids" : "Back on the list")
+  );
+  const remove = useGqlMutation<{ id: string }>(
+    `mutation ($id: String!) { updateChore(id: $id, input: { isActive: false }) { id } }`,
+    "Chore removed"
+  );
+  const clear = useGqlMutation(`mutation { clearAllChores }`, "All chores removed");
 
   return (
-    <div className="space-y-6 max-w-3xl">
-      {/* Header */}
-      <motion.div
-        className="flex items-center justify-between"
-        initial={{ opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.4, ease }}
-      >
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-white">Chores</h1>
-          <p className="text-sm text-white/35 mt-1">
-            {isLoading ? "…" : `${chores.length} chore${chores.length !== 1 ? "s" : ""}`}
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          {chores.length > 0 && (
-            <button
-              onClick={() => clearAllMutation.mutate()}
-              disabled={clearAllMutation.isPending}
-              className="px-3 py-1.5 rounded-lg text-xs text-white/40 hover:text-white/70 transition-colors disabled:opacity-40"
-              style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.07)" }}
-            >
-              Clear All
-            </button>
-          )}
-          <motion.button
-            onClick={() => setShowForm(!showForm)}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium text-white"
-            style={{ background: "linear-gradient(135deg, #7c3aed 0%, #db2777 100%)" }}
-            whileTap={{ scale: 0.97 }}
-          >
-            <Plus className="w-4 h-4" />
-            Add Chore
-          </motion.button>
-        </div>
-      </motion.div>
-
-      {/* Form */}
-      <AnimatePresence>
-        {showForm && (
-          <ChoreForm
-            children={children}
-            onSubmit={(values) => createMutation.mutate(values)}
-            onCancel={() => setShowForm(false)}
-            loading={createMutation.isPending}
-          />
+    <>
+      <PageHeader title="Chores">
+        {!!data?.chores.length && (
+          <Button variant="ghost" size="sm" onClick={() => setRemoving("all")}>
+            Remove all
+          </Button>
         )}
-      </AnimatePresence>
+        <Button size="sm" onClick={() => setEditing("new")}>
+          <PlusIcon />
+          Add chore
+        </Button>
+      </PageHeader>
 
-      {/* Chore list */}
-      {isLoading ? (
-        <div className="space-y-3">
-          {[0, 1, 2].map((i) => (
-            <div key={i} className="h-16 rounded-xl animate-pulse" style={{ background: "rgba(255,255,255,0.04)" }} />
-          ))}
-        </div>
-      ) : chores.length === 0 && !showForm ? (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          className="text-center py-12"
-        >
-          <p className="text-white/25 text-sm">No chores yet — add your first one above.</p>
-        </motion.div>
+      {!data ? (
+        <RowsLoading />
+      ) : data.chores.length === 0 ? (
+        <Empty title="No chores yet. Start with something small, like making the bed" />
       ) : (
-        <motion.div
-          className="space-y-3"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.1 }}
-        >
-          {chores.map((chore, i) => (
-            <motion.div
-              key={chore.id}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.3, ease, delay: i * 0.05 }}
-            >
-              <ChoreCard
-                chore={chore}
-                onToggleHidden={(hidden) => toggleHiddenMutation.mutate({ id: chore.id, hidden })}
-              />
-            </motion.div>
+        <Rows>
+          {data.chores.map((chore) => (
+            <li key={chore.id} className={cn(row, "bg-surface")}>
+              <span aria-hidden className={cn("grid size-10 shrink-0 place-items-center rounded-lg border text-xl", chore.isHidden && "opacity-40")}>
+                {chore.icon || <Star className="text-muted" outline />}
+              </span>
+              <div className="min-w-0 flex-1 text-sm">
+                <p className={cn("truncate font-medium", chore.isHidden && "text-muted")}>{chore.title}</p>
+                <p className="truncate text-[13px] text-muted">
+                  {[
+                    who(chore, data.children),
+                    chore.requiresPhoto && "photo",
+                    chore.autoComplete && "no check needed",
+                    chore.isHidden && "hidden",
+                  ]
+                    .filter(Boolean)
+                    .join(", ")}
+                </p>
+              </div>
+              <span className="w-16 text-[13px] text-secondary max-sm:hidden">{OFTEN[chore.recurringType]}</span>
+              <span className="flex w-14 items-center justify-end gap-1.5 font-mono text-sm tabular-nums">
+                {chore.pointValue}
+                <Star className="size-3.5" />
+              </span>
+              <RowMenu label={`More for ${chore.title}`}>
+                <MenuItem onSelect={() => setEditing(chore)}>
+                  <Pencil1Icon />
+                  Edit
+                </MenuItem>
+                <MenuItem onSelect={() => hide.mutate({ id: chore.id, hidden: !chore.isHidden })}>
+                  {chore.isHidden ? <EyeOpenIcon /> : <EyeNoneIcon />}
+                  {chore.isHidden ? "Show" : "Hide for now"}
+                </MenuItem>
+                <MenuItem danger onSelect={() => setRemoving(chore)}>
+                  <TrashIcon />
+                  Remove
+                </MenuItem>
+              </RowMenu>
+            </li>
           ))}
-        </motion.div>
+        </Rows>
       )}
-    </div>
+
+      {editing && data && (
+        <ChoreDialog
+          chore={editing === "new" ? undefined : editing}
+          childList={data.children}
+          onClose={() => setEditing(null)}
+        />
+      )}
+      <Confirm
+        open={!!removing}
+        onOpenChange={(open) => !open && setRemoving(null)}
+        title={removing === "all" ? "Remove every chore?" : `Remove ${removing?.title}?`}
+        description="It leaves every child's list. Points already earned stay."
+        action="Remove"
+        onConfirm={() => (removing === "all" ? clear.mutate() : remove.mutate({ id: removing!.id }))}
+      />
+    </>
   );
 }

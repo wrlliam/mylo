@@ -1,5 +1,6 @@
 import SchemaBuilder from "@pothos/core";
-import type { ChildSelect, UserAccountSelect } from "@/lib/db/schema";
+import type { auth } from "@/lib/auth/server";
+import type { ChildSelect } from "@/lib/db/schema";
 
 export type CookieStore = {
   token?: string;
@@ -8,7 +9,10 @@ export type CookieStore = {
 };
 
 export interface GraphQLContext {
-  parent: { user: UserAccountSelect } | null;
+  /** The parent signed in on this device, also while the parent area is locked. */
+  session: typeof auth.$Infer.Session | null;
+  /** The same parent, but null while locked. Check this one before showing or changing anything. */
+  parent: Pick<typeof auth.$Infer.Session, "user"> | null;
   child: { child: ChildSelect } | null;
   req: Request;
   _cookieStore?: CookieStore;

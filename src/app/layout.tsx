@@ -1,31 +1,34 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
+import { Fredoka, Instrument_Sans, JetBrains_Mono } from "next/font/google";
+import type { ReactNode } from "react";
+import { Providers } from "@/components/providers";
 import "@/styles/globals.css";
-import { ThemeProvider } from "../components/theme-provider";
-import { Toaster } from "@/components/ui/sonner";
+
+const instrument = Instrument_Sans({ subsets: ["latin"], variable: "--font-instrument" });
+const jetbrains = JetBrains_Mono({ subsets: ["latin"], variable: "--font-jetbrains" });
+const fredoka = Fredoka({ subsets: ["latin"], variable: "--font-fredoka" });
 
 export const metadata: Metadata = {
-  title: "Mylo",
-  description: "Family chores, gamified.",
+  title: { default: "Mylo", template: "%s · Mylo" },
+  description: "A chore chart for the family tablet. Kids tick off chores, you approve them, points become rewards.",
 };
 
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#fafafa" },
+    { media: "(prefers-color-scheme: dark)", color: "#0a0a0a" },
+  ],
+};
+
+export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" suppressHydrationWarning>
-      <head />
+    <html
+      lang="en"
+      suppressHydrationWarning
+      className={`${instrument.variable} ${jetbrains.variable} ${fredoka.variable}`}
+    >
       <body>
-        <ThemeProvider
-          attribute="class"
-          defaultTheme="dark"
-          enableSystem
-          disableTransitionOnChange
-        >
-          <Toaster />
-          {children}
-        </ThemeProvider>
+        <Providers>{children}</Providers>
       </body>
     </html>
   );

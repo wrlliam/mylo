@@ -1,12 +1,20 @@
 import { builder } from "../builder";
-import type { ChoreSelect, ChoreCompletionSelect } from "@/lib/db/schema";
+import type { ChoreAssignmentSelect, ChoreCompletionSelect, ChoreSelect } from "@/lib/db/schema";
+import type { ChoreState } from "@/lib/chores";
 
-export const ChoreType = builder.objectRef<ChoreSelect>("Chore").implement({
+type ChoreShape = ChoreSelect & { state?: ChoreState; assignments?: ChoreAssignmentSelect[] };
+
+export const ChoreType = builder.objectRef<ChoreShape>("Chore").implement({
   fields: (t) => ({
     id: t.exposeString("id"),
     parentId: t.exposeString("parentId"),
     title: t.exposeString("title"),
     description: t.string({ resolve: (c) => c.description ?? "" }),
+    icon: t.string({ resolve: (c) => c.icon ?? "" }),
+    // Only filled in for the child asking (availableChores).
+    state: t.string({ nullable: true, resolve: (c) => c.state ?? null }),
+    // Only filled in for the parent (chores).
+    assignedChildIds: t.stringList({ resolve: (c) => (c.assignments ?? []).map((a) => a.childId) }),
     pointValue: t.exposeInt("pointValue"),
     requiresPhoto: t.exposeBoolean("requiresPhoto"),
     autoComplete: t.exposeBoolean("autoComplete"),
@@ -22,12 +30,14 @@ export const ChoreType = builder.objectRef<ChoreSelect>("Chore").implement({
   }),
 });
 
-export const ChoreCompletionType = builder.objectRef<ChoreCompletionSelect>("ChoreCompletion").implement({
+export const ChoreCompletionType = builder.objectRef<ChoreCompletionSelect & { chore?: ChoreSelect }>("ChoreCompletion").implement({
   fields: (t) => ({
     id: t.exposeString("id"),
     choreId: t.exposeString("choreId"),
     childId: t.exposeString("childId"),
     status: t.string({ resolve: (c) => c.status }),
+    choreTitle: t.string({ resolve: (c) => c.chore?.title ?? "" }),
+    chorePoints: t.int({ resolve: (c) => c.chore?.pointValue ?? 0 }),
     photoUrl: t.string({ resolve: (c) => c.photoUrl ?? "" }),
     pointsAwarded: t.int({ resolve: (c) => c.pointsAwarded ?? 0 }),
     submittedAt: t.string({ resolve: (c) => c.submittedAt.toISOString() }),

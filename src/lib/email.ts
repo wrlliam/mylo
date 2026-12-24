@@ -1,31 +1,17 @@
 import ForgottenEmail from "@/components/emails/ForgottenPassword";
+import { env } from "@/env";
 import { Resend } from "resend";
-import { toast } from "sonner";
 
-const resend = new Resend(process.env.RESEND_API_KEY);
-
-export const sendForgottenPasswordEmail = async (
-  email: string,
-  name: string,
-  url: string
-) => {
-  try {
-    const { data, error } = await resend.emails.send({
-      from: `Mylo <mylo-noreply@jptr.cloud>`,
-      to: [email],
-      subject: `Forgotten Password Request`,
-      react: ForgottenEmail({
-        name: name,
-        url: url,
-      }),
-    });
-
-    if (error) {
-      //   toast.error("Failed to send email. Please try again later");
-      console.log(error);
-      return;
-    }
-  } catch (e) {
-    // toast.error("Failed to send email. Please try again later");
+export const sendForgottenPasswordEmail = async (email: string, name: string, url: string) => {
+  if (!env.RESEND_API_KEY) {
+    console.warn("Password reset requested, but RESEND_API_KEY is not set, so no email was sent");
+    return;
   }
+  const { error } = await new Resend(env.RESEND_API_KEY).emails.send({
+    from: env.EMAIL_FROM,
+    to: [email],
+    subject: "Reset your Mylo password",
+    react: ForgottenEmail({ name, url }),
+  });
+  if (error) console.error("Password reset email failed", error);
 };

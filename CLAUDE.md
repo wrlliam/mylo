@@ -5,60 +5,53 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Commands
 
 ```bash
-bun run dev       # Dev server with Turbopack
-bun run build     # Production build
-bun run start     # Start production server
-bun run lint      # ESLint
+bun run dev         # Dev server
+bun run build       # Production build
+bun run lint        # ESLint
+bun run typecheck   # Route types + tsc
+bun test            # Unit tests (src/lib/lib.test.ts)
+
+bun run docker:up   # Dev PostgreSQL (docker-compose.dev.yml)
+bun run db:generate # New migration after a schema change
+bun run db:migrate  # Apply migrations in dev; production applies them on start (src/instrumentation.ts)
 ```
 
-### Database
-```bash
-docker-compose up -d              # Start PostgreSQL (required before running)
-bunx drizzle-kit migrate          # Run migrations
-bunx drizzle-kit push             # Push schema changes (dev only)
-bunx drizzle-kit studio           # Open Drizzle Studio
-```
+`docker-compose.yml` is the production/Portainer stack (app + PostgreSQL). `README.md` has the deploy steps.
 
-### Environment Variables
-Required in `.env`:
-- `DATABASE_URL` — PostgreSQL connection string (e.g. `postgresql://mylo:mylo@localhost:5432/mylo`)
-- `RESEND_API_KEY` — For sending password reset emails
-- `BETTER_AUTH_SECRET` — Auth signing secret
-- `BETTER_AUTH_URL` — Full URL of the app (e.g. `http://localhost:3000`)
-- `NEXT_PUBLIC_API_URL` — Public URL for client-side API calls
-
-Validated via T3 Env at `src/env.ts` — app will crash on startup if any are missing.
+### Environment variables
+Listed in `.env.example`, validated in `src/env.ts`. `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` and `DATABASE_URL` are required and the app will not start without them.
 
 ## Architecture
 
-**Stack**: Next.js 15 (App Router) · TypeScript (strict) · Drizzle ORM · PostgreSQL · Better-Auth · Tailwind CSS 4 · Shadcn/ui (new-york) · TanStack React Query · Resend
+**Stack**: Next.js 16 (App Router) · TypeScript (strict) · Drizzle ORM · PostgreSQL · Better-Auth · GraphQL (Pothos + Yoga) · Tailwind CSS 4 · Radix UI (`radix-ui`) and `@radix-ui/react-icons` · TanStack React Query · Motion · React Three Fiber (landing page only) · Resend
 
 **Path alias**: `@/*` → `./src/*`
 
-### Auth (`src/lib/auth/`)
-Better-Auth is the authentication system:
-- `server.ts` — Full server config (Drizzle adapter, email/password, bearer token plugin)
-- `client.ts` — Client-side `authClient` with React hooks (`authClient.useSession()`)
-- `utils.ts` — `getAccountFromIdHeader()` helper: resolves session ID from Authorization header to user + parentAccount
+### Two kinds of session
+- **Parents** use Better-Auth (`src/lib/auth/server.ts`, `client.ts`).
+- **Children** have no account. `childLogin` sets their own cookie (`src/lib/auth/child.ts`).
+- Both can exist on one device. GraphQL resolvers check `ctx.parent` or `ctx.child` depending on who may call them.
+- Opening `/family` or `/child` locks the parent session on that device (`session.locked`). Then `ctx.parent` is null and `/app` redirects to `/family` until `verifyParentPin`. Only `ctx.session` still knows the parent. A route that reads the session itself must check `locked` too.
+- Compare PINs with `checkPin` (`src/lib/auth/pin.ts`), it limits wrong guesses.
 
-The auth API catch-all is at `src/app/api/auth/[...all]/route.ts` and delegates to Better-Auth's handler.
+`src/proxy.ts` protects `/app` (parent) and `/child` (child). `/family?p=<parent id>` is the public "who's there?" page.
 
-### Database (`src/lib/db/`)
-- `schema.ts` — All Drizzle table definitions: `user`, `session`, `account`, `verification` (Better-Auth managed) + `parentAccount` (custom, stores optional PIN keyed by user.id)
-- `index.ts` — Drizzle client (`db`) exported for use in server code
-- Migrations live in `/migrations/` and are managed via `drizzle-kit`
+### API
+- `/api/graphql`: all data. Schema in `src/lib/graphql/`. Throw `GraphQLError` for messages a user should read, Yoga hides any other error.
+- `/api/photos`: chore photos, stored in `UPLOAD_DIR`, served only to the same family.
+- `/api/pdf/chart?childId=`: printable chart.
+- In the browser use `useGql` and `useGqlMutation` from `src/lib/graphql/client.ts`.
 
-### Route Protection
-`src/middleware.ts` protects `/app` routes by fetching `/api/auth/get-session` and redirecting unauthenticated users to `/`.
+Point balances change only inside a transaction together with a `pointTransaction` row.
 
-API endpoints use bearer token auth: the client sends the session ID in the `Authorization` header, and `getAccountFromIdHeader()` validates it server-side.
+### Kid screens
+- `src/lib/screen.ts` has the `Screen` type, the age stages and the colour looks. `child.screen = null` means "follow the age".
+- `src/components/child/KidScreen.tsx` draws the whole child app from a `Screen`. It has no data fetching: `/child`, the parent's editor and the landing demo all render it.
+- A new setting goes in the `Screen` type, `STAGES`, `src/lib/screen-schema.ts` and `ScreenEditor.tsx`. Give it a default in the schema so saved screens keep working.
 
-### API Response Format
-All API routes return `{ ok: boolean, message?: string, data?: any }` with appropriate HTTP status codes.
-
-### Key Directories
-- `src/app/api/users/pin/` — PIN management endpoints (GET/POST)
-- `src/components/auth/` — Login/signup UI
-- `src/components/app/` — Protected app views
-- `src/components/ui/` — Shadcn base components (Button, Input, etc.)
-- `src/components/emails/` — React Email templates for Resend
+### Design rules
+- Colours are tokens in `src/styles/globals.css` (light and dark). No gradients, glows or emoji in the parent area.
+- The four-pointed `Star` always means points. Red is for the main action and the current place.
+- The logo is `Logo` in `src/components/star.tsx`. `src/app/icon.svg` is the tab icon, `apple-icon.png` the home screen icon and `favicon.ico` the fallback. Keep the three in step.
+- The 3D room on the landing page (`src/components/landing/Room.tsx`) is built from code, there are no model files. It draws only when something moves, so call `invalidate()` after changing anything outside a frame.
+- Icons come from `@radix-ui/react-icons`, controls from `src/components/ui/`.

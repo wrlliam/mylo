@@ -1,33 +1,12 @@
-import { Suspense } from "react";
-import ChildSelector from "@/components/family/ChildSelector";
+import type { Metadata } from "next";
+import { headers } from "next/headers";
+import { FamilyPicker } from "@/components/family/FamilyPicker";
+import { auth } from "@/lib/auth/server";
 
-export default function FamilyPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ p?: string }>;
-}) {
-  return (
-    <Suspense fallback={<div className="flex items-center justify-center min-h-screen">Loading...</div>}>
-      <FamilyPageInner searchParams={searchParams} />
-    </Suspense>
-  );
-}
+export const metadata: Metadata = { title: "Who's there?" };
 
-async function FamilyPageInner({
-  searchParams,
-}: {
-  searchParams: Promise<{ p?: string }>;
-}) {
-  const params = await searchParams;
-  const parentId = params.p;
-
-  if (!parentId) {
-    return (
-      <div className="flex items-center justify-center min-h-screen">
-        <p className="text-muted-foreground">No family selected.</p>
-      </div>
-    );
-  }
-
-  return <ChildSelector parentId={parentId} />;
+export default async function FamilyPage({ searchParams }: { searchParams: Promise<{ p?: string }> }) {
+  const session = await auth.api.getSession({ headers: await headers() });
+  const familyId = (await searchParams).p ?? session?.user.id;
+  return <FamilyPicker familyId={familyId} parentSignedIn={session?.user.id === familyId && !!session} />;
 }

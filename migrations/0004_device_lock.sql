@@ -1,0 +1,1 @@
+ALTER TABLE "session" ADD COLUMN IF NOT EXISTS "locked" boolean DEFAULT false NOT NULL;
