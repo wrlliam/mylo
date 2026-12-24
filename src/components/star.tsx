@@ -15,6 +15,15 @@ export function Star({ className, outline }: { className?: string; outline?: boo
   );
 }
 
+/** Rewards. The Radix set has no present, so this one is drawn to match its 15px icons. */
+export function Gift({ className }: { className?: string }) {
+  return (
+    <svg width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" strokeLinejoin="round" aria-hidden className={className}>
+      <path d="M1.5 4.5h12v3h-12zM2.5 7.5h10v6h-10zM7.5 4.5v9M7.5 4.5C6 4.5 4 4 4 2.700 4 1 7.5 1 7.5 4.5ZM7.5 4.5c1.5 0 3.5-.5 3.5-1.800C11 1 7.5 1 7.5 4.5Z" />
+    </svg>
+  );
+}
+
 /** The Mylo wordmark, redrawn from src/assets/APP_ICON.png as one flat shape. */
 export function Logo({ className }: { className?: string }) {
   return (

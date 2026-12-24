@@ -11,6 +11,9 @@ const RULES = [
   { label: "A symbol", ok: hasSymbol },
 ];
 
+/** The same rules for Apple's strong password suggestion. React and TypeScript do not know this attribute. */
+const APPLE_RULES = { passwordrules: "minlength: 8; required: upper; required: lower; required: digit; required: [-];" };
+
 export const isStrongPassword = (password: string) => RULES.every((r) => r.ok(password));
 
 export function PasswordField({
@@ -26,16 +29,22 @@ export function PasswordField({
   isNew: boolean;
 }) {
   const [visible, setVisible] = useState(false);
+  const id = isNew ? "new-password" : "current-password";
   return (
     <div className="grid gap-2 text-sm">
-      <label htmlFor="password" className="font-medium">
+      <label htmlFor={id} className="font-medium">
         {label}
       </label>
       <div className="relative">
         <Input
-          id="password"
+          id={id}
+          name={id}
           type={visible ? "text" : "password"}
-          autoComplete={isNew ? "new-password" : "current-password"}
+          autoComplete={id}
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          {...(isNew && APPLE_RULES)}
           required
           value={value}
           onChange={(e) => onValueChange(e.target.value)}

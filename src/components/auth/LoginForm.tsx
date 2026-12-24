@@ -11,10 +11,10 @@ import { emailRegex } from "@/lib/utils";
 import { AuthShell } from "./AuthShell";
 import { PasswordField, isStrongPassword } from "./PasswordField";
 
-export function LoginForm() {
+export function LoginForm({ startNew }: { startNew?: boolean }) {
   const router = useRouter();
   const { data: session } = authClient.useSession();
-  const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const [mode, setMode] = useState<"signin" | "signup">(startNew ? "signup" : "signin");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -61,14 +61,22 @@ export function LoginForm() {
         ]}
         className="mb-6"
       />
-      <form onSubmit={submit} className="grid gap-5">
+      {/* Password managers judge a form once. The key gives each mode its own, so one offers the saved password and the other a strong new one. */}
+      <form key={mode} onSubmit={submit} className="grid gap-5">
         {isNew && (
           <Field label="Your name">
-            <Input autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} />
+            <Input name="name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} />
           </Field>
         )}
         <Field label="Email">
-          <Input type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+          <Input
+            type="email"
+            name="username"
+            autoComplete="username"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
         </Field>
         <PasswordField value={password} onValueChange={setPassword} isNew={isNew} />
         <Button type="submit" size="lg" disabled={busy || (isNew && !isStrongPassword(password))}>

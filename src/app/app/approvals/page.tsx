@@ -15,7 +15,7 @@ export default function ApprovalsPage() {
   );
   return (
     <>
-      <PageHeader title="Approvals" />
+      <PageHeader title="To check" />
       <div className="flex-1 xl:grid xl:grid-cols-2">
         <Section title="Finished chores" aside={data?.pendingCompletions.length} className="xl:border-r">
           {data ? (

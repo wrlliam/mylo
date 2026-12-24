@@ -49,6 +49,30 @@ test("built-in stages are valid, and bad input is refused", () => {
   assert.ok(!screenSchema.safeParse({ ...base, background: "red;} body{display:none" }).success);
 });
 
+test("a screen saved before the newer settings existed still counts, and looks the same", () => {
+  const { symbol, corners, cheer, choresName, rewardsName, kidLook, ...old } = { ...STAGES[1].screen, currency: "coins" };
+  assert.ok([symbol, corners, cheer, choresName, rewardsName, kidLook].every((v) => v !== undefined));
+  assert.deepEqual(resolveScreen(old, 4), {
+    ...old,
+    symbol: "star",
+    corners: "round",
+    cheer: "",
+    choresName: "Chores",
+    rewardsName: "Rewards",
+    kidLook: false,
+  });
+});
+
+test("a child's look goes over the screen, only while the parent allows it", () => {
+  const look = { scene: "snow", background: "#dcebf5", accent: "#1f5f8f", font: "mono", symbol: "gem" };
+  const base = STAGES[1].screen;
+  assert.deepEqual(resolveScreen(null, 9, look), { ...base, ...look });
+  assert.deepEqual(resolveScreen({ ...base, kidLook: false }, 9, look), { ...base, kidLook: false });
+  assert.deepEqual(resolveScreen(null, 9, { ...look, background: "red;}" }), base);
+  // Nothing outside the look can come along.
+  assert.deepEqual(resolveScreen(null, 9, { ...look, greeting: "hacked", sounds: false }), { ...base, ...look });
+});
+
 test("text stays readable on every colour", () => {
   assert.equal(inkOn("#ffffff"), "#171717");
   assert.equal(inkOn("#101011"), "#ffffff");

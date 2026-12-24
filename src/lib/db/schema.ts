@@ -83,6 +83,8 @@ export const child = pgTable("child", {
   isActive: boolean("is_active").notNull().default(true),
   // Parent's custom kid screen. null = follow the child's age (see lib/screen.ts).
   screen: jsonb("screen"),
+  // What the child picked on their own look page. null = nothing.
+  look: jsonb("look"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 

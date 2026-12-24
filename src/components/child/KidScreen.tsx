@@ -1,25 +1,24 @@
 "use client";
 
-import { CameraIcon, CheckCircledIcon, CounterClockwiseClockIcon, Cross2Icon, ExitIcon, StarIcon } from "@radix-ui/react-icons";
+import { CameraIcon, CheckCircledIcon, ColorWheelIcon, CounterClockwiseClockIcon, Cross2Icon, ExitIcon } from "@radix-ui/react-icons";
 import { motion, useReducedMotion } from "motion/react";
 import { Dialog, Tabs } from "radix-ui";
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import type { AvatarOf } from "@/components/kid-avatar";
-import { Star } from "@/components/star";
-import { chime } from "@/lib/play";
-import { inkOn, type Screen } from "@/lib/screen";
+import { Gift } from "@/components/star";
+import type { Face } from "@/lib/faces";
+import { chime, speak } from "@/lib/play";
+import { CORNERS, SYMBOLS, inkOn, withName, type Look, type Screen } from "@/lib/screen";
 import type { KidChore, KidReward, Transaction } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { Bar, Buddy, Chores, Confetti, Goal, Heading, Nothing, Plate, Week, amount, card, key } from "./blocks";
+import { Bar, Buddy, Chores, Confetti, FONT, Goal, Heading, Nothing, Plate, Point, PointSymbol, Week, amount, card, key, kidButton } from "./blocks";
+import { MyLook } from "./MyLook";
 import { Scene } from "./Scene";
 
-export type KidTab = "chores" | "rewards" | "history";
+export type KidTab = "chores" | "rewards" | "history" | "look";
 
-export const FONT = { round: "font-round", clean: "font-sans", mono: "font-mono" };
 const ZOOM = { small: 1, medium: 1.1, large: 1.25 };
 const column = "mx-auto w-full max-w-5xl px-5";
-const kidButton =
-  "inline-flex h-12 items-center justify-center gap-2 rounded-2xl bg-(--kid-accent) px-5 font-semibold text-(--kid-accent-ink) disabled:opacity-50";
 
 /**
  * The whole child-facing app for one Screen setting. It only draws: the kid app feeds it live data,
@@ -35,6 +34,8 @@ export function KidScreen({
   onTab,
   onDone,
   onRedeem,
+  onLook,
+  onFace,
   onExit,
 }: {
   child: AvatarOf & { pointBalance: number };
@@ -47,6 +48,9 @@ export function KidScreen({
   /** Resolve once it is really saved; the party starts after that. */
   onDone: (chore: KidChore, photo?: File) => Promise<unknown> | void;
   onRedeem: (reward: KidReward) => Promise<unknown> | void;
+  /** Both needed for the child's own look page, which also needs `screen.kidLook`. */
+  onLook?: (look: Look) => void;
+  onFace?: (face: Face) => void;
   onExit?: () => void;
 }) {
   const [root, setRoot] = useState<HTMLElement | null>(null);
@@ -62,6 +66,11 @@ export function KidScreen({
     return () => clearTimeout(timer);
   }, [party]);
 
+  const [scroller, setScroller] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    scroller?.scrollTo(0, 0); // a new page starts at its top
+  }, [scroller, tab]);
+
   const ink = inkOn(screen.background);
   const dark = ink === "#ffffff";
   const style = {
@@ -71,9 +80,13 @@ export function KidScreen({
     "--kid-line": `color-mix(in srgb, ${ink} 26%, transparent)`,
     "--kid-edge": `color-mix(in srgb, ${ink} ${dark ? 20 : 13}%, ${screen.background})`,
     "--kid-card": `color-mix(in srgb, ${screen.background}, #ffffff ${dark ? 9 : 75}%)`,
-    "--kid-star": `color-mix(in srgb, #fdb827 24%, ${screen.background})`,
+    "--kid-star": `color-mix(in srgb, ${SYMBOLS[screen.symbol].colour} 24%, ${screen.background})`,
     "--kid-accent": screen.accent,
     "--kid-accent-ink": inkOn(screen.accent),
+    // Tailwind's rounded-3xl and rounded-2xl read these.
+    "--radius-3xl": `${CORNERS[screen.corners][0]}px`,
+    "--radius-2xl": `${CORNERS[screen.corners][1]}px`,
+    "--kid-r": `${CORNERS[screen.corners][2]}px`,
     zoom: ZOOM[screen.size],
     colorScheme: dark ? "dark" : "light",
   } as CSSProperties;
@@ -84,7 +97,10 @@ export function KidScreen({
     try {
       await action();
       if (screen.sounds) chime();
-      if (screen.celebrate && !calm) setParty((n) => n + 1);
+      if (screen.celebrate) {
+        setParty((n) => n + 1);
+        if (cheer && screen.readAloud) speak(cheer);
+      }
       setPhotoFor(null);
       setBuying(null);
     } catch {
@@ -94,10 +110,13 @@ export function KidScreen({
     }
   }
 
+  const cheer = withName(screen.cheer, child.name);
+  const left = chores.filter((c) => c.state === "todo" || c.state === "retry").length;
   const tabs = [
-    { id: "chores" as const, label: "Chores", icon: CheckCircledIcon, on: true },
-    { id: "rewards" as const, label: "Rewards", icon: StarIcon, on: screen.rewards },
+    { id: "chores" as const, label: screen.choresName, icon: CheckCircledIcon, on: true, count: left },
+    { id: "rewards" as const, label: screen.rewardsName, icon: Gift, on: screen.rewards },
     { id: "history" as const, label: "History", icon: CounterClockwiseClockIcon, on: screen.history },
+    { id: "look" as const, label: "My look", icon: ColorWheelIcon, on: screen.kidLook && !!onLook && !!onFace },
   ].filter((t) => t.on);
   const current = tabs.some((t) => t.id === tab) ? tab : "chores";
 
@@ -119,6 +138,7 @@ export function KidScreen({
   const picture = screen.scene !== "none";
 
   return (
+    <PointSymbol value={screen.symbol}>
     <Tabs.Root
       ref={setRoot}
       value={current}
@@ -126,19 +146,32 @@ export function KidScreen({
       style={style}
       className={cn("kid relative flex h-full flex-col overflow-hidden text-[16px] [container-type:size]", FONT[screen.font])}
     >
-      {party > 0 && <Confetti key={party} />}
+      {party > 0 && !calm && <Confetti key={party} />}
+      <div role="status" className="pointer-events-none absolute inset-x-6 top-1/3 z-20 text-center">
+        {party > 0 && cheer && (
+          <motion.p
+            key={party}
+            initial={{ scale: 0.6, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            transition={{ type: "spring", stiffness: 380, damping: 20 }}
+            className="inline-block rounded-3xl bg-(--kid-accent) px-7 py-4 text-[26px] leading-8 font-semibold text-(--kid-accent-ink)"
+          >
+            {cheer}
+          </motion.p>
+        )}
+      </div>
 
-      <div className="flex-1 overflow-y-auto">
+      <div ref={setScroller} className="flex-1 overflow-y-auto">
         <header className={cn("relative", picture ? "h-58" : "pb-3")}>
           <Scene scene={screen.scene} onPoke={() => screen.sounds && chime([659])} />
           <div className={cn(column, "pointer-events-none relative flex h-full flex-col justify-between gap-5 pt-5 *:pointer-events-auto")}>
             <div className="flex items-start justify-between gap-4">
               <h1 className="pt-1 text-[28px] leading-9 font-semibold text-balance @2xl:text-[36px] @2xl:leading-10">
-                {screen.greeting.replaceAll("{name}", child.name)}
+                {withName(screen.greeting, child.name)}
               </h1>
               <div className="flex shrink-0 items-center gap-2">
                 <span className={cn(card, "flex h-11 items-center gap-2 rounded-2xl px-3.5 text-[20px] font-semibold tabular-nums")}>
-                  <Star className="size-6" />
+                  <Point className="size-6" />
                   <motion.span key={child.pointBalance} initial={{ y: -6, opacity: 0 }} animate={{ y: 0, opacity: 1 }}>
                     {child.pointBalance}
                   </motion.span>
@@ -149,9 +182,13 @@ export function KidScreen({
                     type="button"
                     aria-label="Switch child"
                     onClick={onExit}
-                    className={cn(card, "grid size-11 place-items-center rounded-2xl text-(--kid-soft) hover:text-(--kid-ink)")}
+                    className={cn(
+                      card,
+                      "flex h-11 items-center gap-2 rounded-2xl px-3 font-medium text-(--kid-soft) hover:text-(--kid-ink) @max-md:w-12 @max-md:flex-col @max-md:justify-center @max-md:gap-0.5 @max-md:px-0 @max-md:text-[11px] @max-md:leading-3"
+                    )}
                   >
                     <ExitIcon />
+                    Switch
                   </button>
                 )}
               </div>
@@ -183,7 +220,7 @@ export function KidScreen({
           </Tabs.Content>
 
           <Tabs.Content value="rewards">
-            <Heading title="Rewards" aside={`You have ${amount(child.pointBalance, screen.currency)}`} />
+            <Heading title={screen.rewardsName} aside={`You have ${amount(child.pointBalance, screen.currency)}`} />
             {rewards.length === 0 && <Nothing>No rewards yet</Nothing>}
             <ul className="grid grid-cols-2 gap-3 @xl:grid-cols-3 @4xl:grid-cols-4">
               {rewards.map((reward, i) => {
@@ -203,7 +240,7 @@ export function KidScreen({
                         <button
                           type="button"
                           onClick={() => setBuying(reward)}
-                          className={cn(kidButton, key, "h-11 rounded-xl px-3 text-[15px]")}
+                          className={cn(kidButton, key, "h-11 rounded-(--kid-r) px-3 text-[15px]")}
                         >
                           Get it for {reward.pointCost}
                         </button>
@@ -237,25 +274,37 @@ export function KidScreen({
                   <span className="flex items-center gap-1.5 text-[17px] font-semibold tabular-nums">
                     {t.amount > 0 ? "+" : "−"}
                     {Math.abs(t.amount)}
-                    <Star className="size-4" />
+                    <Point className="size-4" />
                   </span>
                 </li>
               ))}
             </ul>
           </Tabs.Content>
+
+          {onLook && onFace && (
+            <Tabs.Content value="look">
+              <MyLook child={child} screen={screen} onLook={onLook} onFace={onFace} />
+            </Tabs.Content>
+          )}
         </div>
       </div>
 
       {tabs.length > 1 && (
-        <Tabs.List className="absolute inset-x-4 bottom-4 z-10 mx-auto flex max-w-md gap-1 rounded-[20px] border border-(--kid-edge) bg-(--kid-card) p-1.5 shadow-[0_4px_0_var(--kid-edge)]">
-          {tabs.map(({ id, label, icon: Icon }) => (
+        <Tabs.List className="absolute inset-x-4 bottom-4 z-10 mx-auto flex max-w-xl gap-1 rounded-3xl border border-(--kid-edge) bg-(--kid-card) p-1.5 shadow-[0_4px_0_var(--kid-edge)]">
+          {tabs.map(({ id, label, icon: Icon, count }) => (
             <Tabs.Trigger
               key={id}
               value={id}
-              className="flex h-12 flex-1 items-center justify-center gap-2 rounded-[14px] text-[16px] font-medium text-(--kid-soft) transition-colors hover:text-(--kid-ink) data-[state=active]:bg-(--kid-accent) data-[state=active]:font-semibold data-[state=active]:text-(--kid-accent-ink)"
+              className="relative flex h-12 min-w-0 flex-1 items-center justify-center gap-2 rounded-2xl px-1 text-[16px] font-medium text-(--kid-soft) transition-colors @max-md:h-14 @max-md:flex-col @max-md:gap-1 @max-md:text-[13px] @max-md:leading-4 hover:text-(--kid-ink) data-[state=active]:bg-(--kid-accent) data-[state=active]:font-semibold data-[state=active]:text-(--kid-accent-ink)"
             >
-              <Icon className="size-[18px] @max-sm:hidden" />
-              {label}
+              <Icon className="size-5 shrink-0" />
+              <span className="max-w-full truncate">{label}</span>
+              {!!count && (
+                <span className="grid h-5 min-w-5 place-items-center rounded-full bg-(--kid-accent) px-1 text-[12px] leading-none font-semibold text-(--kid-accent-ink) tabular-nums in-data-[state=active]:bg-(--kid-accent-ink) in-data-[state=active]:text-(--kid-accent) @max-md:absolute @max-md:top-0.5 @max-md:left-1/2 @max-md:ml-2">
+                  {count}
+                  <span className="sr-only"> to do</span>
+                </span>
+              )}
             </Tabs.Trigger>
           ))}
         </Tabs.List>
@@ -288,6 +337,7 @@ export function KidScreen({
         <PhotoPicker busy={busy} onSend={(photo) => save(() => onDone(photoFor!, photo))} />
       </KidDialog>
     </Tabs.Root>
+    </PointSymbol>
   );
 }
 

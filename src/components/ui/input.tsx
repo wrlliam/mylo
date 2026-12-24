@@ -8,16 +8,16 @@ function Input({ className, ...props }: React.ComponentProps<"input">) {
   return <input className={cn(control, className)} {...props} />;
 }
 
-/** Numbers-only PIN box, 4 to 8 digits. */
+/** Numbers-only PIN box, 4 to 8 digits. Hidden with CSS: as a password field, browsers would save the PIN over the real password. */
 function PinInput({ onValueChange, ...props }: React.ComponentProps<"input"> & { onValueChange: (pin: string) => void }) {
   return (
     <Input
-      type="password"
+      type="text"
       inputMode="numeric"
       autoComplete="off"
       minLength={4}
       maxLength={8}
-      className="font-mono tracking-[0.3em]"
+      className="font-mono tracking-[0.3em] [-webkit-text-security:disc]"
       onChange={(e) => onValueChange(e.target.value.replace(/\D/g, ""))}
       {...props}
     />

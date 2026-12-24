@@ -2,11 +2,12 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { use } from "react";
+import { use, useState } from "react";
 import { toast } from "sonner";
 import { KidScreen, type KidTab } from "@/components/child/KidScreen";
 import { gqlFetch, useGql, useGqlMutation, useLockParentArea } from "@/lib/graphql/client";
-import type { Screen } from "@/lib/screen";
+import type { Face } from "@/lib/faces";
+import type { Look, Screen } from "@/lib/screen";
 import { CHILD_FIELDS, HISTORY_FIELDS, type Child, type KidChore, type KidReward, type Transaction } from "@/lib/types";
 
 const KID_QUERY = `query {
@@ -46,6 +47,13 @@ export default function ChildPage({ params }: { params: Promise<{ tab?: string[]
     `mutation ($rewardId: String!) { requestRewardRedemption(rewardId: $rewardId) { id } }`
   );
 
+  // Shown at once, until the saved version is back.
+  const [picked, setPicked] = useState<{ look?: Look; face?: Face }>({});
+  const change = useGqlMutation<{ look?: string } & Partial<Face>>(
+    `mutation ($look: String, $iconSeed: String, $iconStyle: String) { updateMyLook(look: $look, iconSeed: $iconSeed, iconStyle: $iconStyle) { id } }`
+  );
+  const settle = { onSettled: () => setPicked({}) };
+
   if (error) return <p className="grid h-dvh place-items-center text-secondary">Could not load your chores. Try again in a moment</p>;
   if (!data) return <div className="h-dvh" aria-busy />;
 
@@ -53,8 +61,8 @@ export default function ChildPage({ params }: { params: Promise<{ tab?: string[]
   return (
     <div className="h-dvh">
       <KidScreen
-        child={child}
-        screen={JSON.parse(child.screen) as Screen}
+        child={{ ...child, ...picked.face }}
+        screen={{ ...(JSON.parse(child.screen) as Screen), ...picked.look }}
         chores={data.availableChores}
         rewards={data.availableRewards}
         history={data.myPointHistory}
@@ -64,6 +72,14 @@ export default function ChildPage({ params }: { params: Promise<{ tab?: string[]
           submit.mutateAsync({ choreId: chore.id, photoUrl: photo && (await uploadPhoto(photo)) })
         }
         onRedeem={(reward) => redeem.mutateAsync({ rewardId: reward.id })}
+        onLook={(look) => {
+          setPicked((p) => ({ ...p, look }));
+          change.mutate({ look: JSON.stringify(look) }, settle);
+        }}
+        onFace={(face) => {
+          setPicked((p) => ({ ...p, face }));
+          change.mutate(face, settle);
+        }}
         onExit={async () => {
           await gqlFetch(`mutation { childLogout }`);
           queryClient.clear(); // the next child must not see this one's data

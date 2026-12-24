@@ -180,7 +180,7 @@ builder.mutationFields((t) => ({
       }
       const [updated] = await db
         .update(child)
-        .set({ screen })
+        .set({ screen, look: null }) // the parent just saw and saved the look as it is, so it wins until the child changes it
         .where(and(eq(child.id, args.id), eq(child.parentId, ctx.parent.user.id)))
         .returning();
       if (!updated) throw new GraphQLError("Child not found");

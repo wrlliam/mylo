@@ -73,7 +73,7 @@ export default function RewardsPage() {
         open={!!removing}
         onOpenChange={(open) => !open && setRemoving(null)}
         title={`Remove ${removing?.title}?`}
-        description="Kids can no longer ask for it. Requests you have not answered yet stay in Approvals."
+        description="Kids can no longer ask for it. Requests you have not answered yet stay under To check."
         action="Remove"
         onConfirm={() => remove.mutate({ id: removing!.id })}
       />

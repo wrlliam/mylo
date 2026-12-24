@@ -10,11 +10,42 @@ import {
 } from "@/lib/db/schema";
 import { and, count, eq, gte, ne, sql, sum } from "drizzle-orm";
 import { choresForChild } from "@/lib/db/child-chores";
+import { FACE_SEEDS, FACE_STYLES } from "@/lib/faces";
 import { isFamilyPhotoUrl } from "@/lib/photos";
+import { lookSchema, resolveScreen } from "@/lib/screen-schema";
+import { ChildType } from "../../types/child";
 import { ChoreCompletionType } from "../../types/chore";
 import { RewardRedemptionType } from "../../types/reward";
 
 builder.mutationFields((t) => ({
+  /** The child's own page. `look` is a JSON string. */
+  updateMyLook: t.field({
+    type: ChildType,
+    args: { look: t.arg.string(), iconSeed: t.arg.string(), iconStyle: t.arg.string() },
+    resolve: async (_root, args, ctx) => {
+      if (!ctx.child) throw new GraphQLError("Not authenticated as child");
+      const c = ctx.child.child;
+      if (!resolveScreen(c.screen, c.age).kidLook) throw new GraphQLError("A grown-up has to turn this on first");
+
+      const updates: Partial<typeof child.$inferInsert> = {};
+      if (args.look) {
+        const look = lookSchema.safeParse(JSON.parse(args.look));
+        if (!look.success) throw new GraphQLError(look.error.issues[0].message);
+        updates.look = look.data;
+      }
+      if (args.iconSeed && args.iconStyle) {
+        if (!FACE_SEEDS.includes(args.iconSeed) || !FACE_STYLES.some((s) => s.value === args.iconStyle)) {
+          throw new GraphQLError("Pick one of the faces");
+        }
+        updates.iconSeed = args.iconSeed;
+        updates.iconStyle = args.iconStyle;
+      }
+      if (Object.keys(updates).length === 0) return c;
+      const [updated] = await db.update(child).set(updates).where(eq(child.id, c.id)).returning();
+      return updated;
+    },
+  }),
+
   submitChoreCompletion: t.field({
     type: ChoreCompletionType,
     args: {

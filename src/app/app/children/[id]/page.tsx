@@ -1,12 +1,11 @@
 "use client";
 
-import { ArrowLeftIcon, FileTextIcon, MixerHorizontalIcon } from "@radix-ui/react-icons";
+import { FileTextIcon, MixerHorizontalIcon } from "@radix-ui/react-icons";
 import Link from "next/link";
 import { use, useState } from "react";
-import { Empty, PageHeader, Rows, RowsLoading, Section, row } from "@/components/app/page";
+import { ChildHeader } from "@/components/app/ChildHeader";
+import { Empty, Rows, RowsLoading, Section, row } from "@/components/app/page";
 import { KidScreen } from "@/components/child/KidScreen";
-import { KidAvatar } from "@/components/kid-avatar";
-import { Star } from "@/components/star";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/input";
 import { useGql, useGqlMutation } from "@/lib/graphql/client";
@@ -75,30 +74,14 @@ export default function ChildPage({ params }: { params: Promise<{ id: string }> 
 
   return (
     <>
-      <PageHeader
-        title={
-          <>
-            <Button variant="ghost" size="icon" asChild className="-ml-2">
-              <Link href="/app/children" aria-label="Back to children">
-                <ArrowLeftIcon />
-              </Link>
-            </Button>
-            <KidAvatar child={child} />
-            <span className="truncate">{child.name}</span>
-            <span className="flex items-center gap-1.5 font-mono text-sm font-normal tabular-nums">
-              {child.pointBalance}
-              <Star className="size-3.5" />
-            </span>
-          </>
-        }
-      >
+      <ChildHeader child={child} page="points">
         <Button variant="outline" size="sm" asChild>
           <a href={`/api/pdf/chart?childId=${id}`} target="_blank" rel="noreferrer">
             <FileTextIcon />
             Print chart
           </a>
         </Button>
-      </PageHeader>
+      </ChildHeader>
 
       <div className="flex-1 xl:grid xl:grid-cols-[1fr_400px]">
         <Section title="Points history" className="xl:border-r">

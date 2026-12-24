@@ -36,6 +36,13 @@
       "when": 1798114367204,
       "tag": "0004_device_lock",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798128349164,
+      "tag": "0005_kid_look",
+      "breakpoints": true
     }
   ]
 }

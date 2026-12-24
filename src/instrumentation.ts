@@ -6,7 +6,7 @@ export async function register() {
   const { db } = await import("@/lib/db");
 
   // A database made with `drizzle-kit push` has the tables but no history, so the first migration would fail on it.
-  // It already contains everything up to 0002, and 0003 and 0004 skip what exists.
+  // It already contains everything up to 0002, and the ones after it skip what exists.
   await db.execute(sql`
     DO $$ BEGIN
       IF to_regclass('public.child') IS NOT NULL AND to_regclass('drizzle.__drizzle_migrations') IS NULL THEN

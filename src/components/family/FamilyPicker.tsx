@@ -5,7 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type CSSProperties } from "react";
-import { FONT } from "@/components/child/KidScreen";
+import { FONT } from "@/components/child/blocks";
 import { KidAvatar, type AvatarOf } from "@/components/kid-avatar";
 import { Logo } from "@/components/star";
 import { Button } from "@/components/ui/button";

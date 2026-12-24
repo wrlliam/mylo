@@ -8,6 +8,7 @@ export function Toaster(props: ToasterProps) {
   return (
     <Sonner
       theme={theme as ToasterProps["theme"]}
+      mobileOffset={{ bottom: 80 }} // above the tab bar
       style={
         {
           "--normal-bg": "var(--surface)",

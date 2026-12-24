@@ -1,11 +1,15 @@
 "use client";
 
-import { CopyIcon, ExternalLinkIcon } from "@radix-ui/react-icons";
-import type { ReactNode } from "react";
+import { CopyIcon, DesktopIcon, ExitIcon, ExternalLinkIcon, MoonIcon, SunIcon } from "@radix-ui/react-icons";
+import { useQueryClient } from "@tanstack/react-query";
+import { useTheme } from "next-themes";
+import { useRouter } from "next/navigation";
+import { useSyncExternalStore, type ReactNode } from "react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/app/page";
 import { ParentPinForm } from "@/components/app/ParentPinForm";
 import { Button } from "@/components/ui/button";
+import { Segmented } from "@/components/ui/controls";
 import { Input } from "@/components/ui/input";
 import { authClient } from "@/lib/auth/client";
 import { useGql } from "@/lib/graphql/client";
@@ -22,7 +26,29 @@ function Setting({ title, description, children }: { title: string; description:
   );
 }
 
+const noop = () => () => {};
+
+function ThemePicker() {
+  const { theme, setTheme } = useTheme();
+  // The saved theme is only known in the browser.
+  const mounted = useSyncExternalStore(noop, () => true, () => false);
+  return (
+    <Segmented
+      label="Light or dark"
+      value={mounted ? (theme ?? "") : ""}
+      onValueChange={setTheme}
+      options={[
+        { value: "light", label: <><SunIcon /> Light</> },
+        { value: "dark", label: <><MoonIcon /> Dark</> },
+        { value: "system", label: <><DesktopIcon /> Same as device</> },
+      ]}
+    />
+  );
+}
+
 export default function SettingsPage() {
+  const router = useRouter();
+  const queryClient = useQueryClient();
   const { data: session } = authClient.useSession();
   const { data } = useGql<{ parentPinStatus: boolean }>(`query { parentPinStatus }`);
   const link = session ? `${window.location.origin}/family?p=${session.user.id}` : "";
@@ -58,6 +84,23 @@ export default function SettingsPage() {
       </Setting>
       <Setting title="Parent PIN" description="The kids' screen asks for it before going to the parent area on this device.">
         {data && <ParentPinForm hasPin={data.parentPinStatus} action="Change PIN" />}
+      </Setting>
+      <Setting title="Light or dark" description="For the parent area on this device. Each child's screen has its own colours.">
+        <ThemePicker />
+      </Setting>
+      <Setting title="Account" description={session?.user.email ?? ""}>
+        <Button
+          variant="outline"
+          className="justify-self-start"
+          onClick={async () => {
+            await authClient.signOut();
+            queryClient.clear();
+            router.push("/");
+          }}
+        >
+          <ExitIcon />
+          Sign out
+        </Button>
       </Setting>
     </>
   );

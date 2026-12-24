@@ -1,24 +1,25 @@
 "use client";
 
-import { ArrowDownIcon, ArrowLeftIcon, ArrowUpIcon, DesktopIcon, DragHandleDots2Icon, MobileIcon } from "@radix-ui/react-icons";
+import { ArrowDownIcon, ArrowUpIcon, DesktopIcon, DragHandleDots2Icon, MobileIcon } from "@radix-ui/react-icons";
 import { Reorder } from "motion/react";
-import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
+import { Point } from "@/components/child/blocks";
 import { KidScreen, type KidTab } from "@/components/child/KidScreen";
-import { KidAvatar } from "@/components/kid-avatar";
+import { Scene } from "@/components/child/Scene";
 import { Button } from "@/components/ui/button";
 import { Segmented, Select, SwitchRow } from "@/components/ui/controls";
 import { Field, Input } from "@/components/ui/input";
+import type { Face } from "@/lib/faces";
 import { useGqlMutation } from "@/lib/graphql/client";
 import { SAMPLE_CHORES, SAMPLE_REWARDS } from "@/lib/samples";
-import { BLOCKS, LOOKS, STAGES, stageForAge, type Block, type Screen } from "@/lib/screen";
+import { BLOCKS, LOOKS, STAGES, SYMBOLS, inkOn, stageForAge, type Block, type Screen } from "@/lib/screen";
 import type { Child, KidChore, KidReward, Transaction } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { PageHeader } from "./page";
+import { ChildHeader } from "./ChildHeader";
 
 const BLOCK_INFO: Record<Block, { label: string; hint: string }> = {
   buddy: { label: "Buddy", hint: "Their face, says what is left. Tap it" },
-  week: { label: "Sticker chart", hint: "A star for every good day" },
+  week: { label: "Sticker chart", hint: "A sticker for every good day" },
   goal: { label: "Saving up", hint: "How close the next reward is" },
   chores: { label: "Chores", hint: "Always there" },
 };
@@ -33,6 +34,24 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
     </fieldset>
   );
 }
+
+/** A control with a visible name. Not a label element, a group of buttons has no single thing to focus. */
+function Choice({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+  return (
+    <div className="grid content-start gap-2 text-sm">
+      <span className="font-medium">{label}</span>
+      {children}
+      {hint && <span className="text-[13px] text-muted">{hint}</span>}
+    </div>
+  );
+}
+
+const SECTIONS = [
+  { value: "look", label: "Look" },
+  { value: "layout", label: "Layout" },
+  { value: "words", label: "Words" },
+  { value: "extras", label: "Extras" },
+] as const;
 
 function Colour({ label, value, onChange }: { label: string; value: string; onChange: (hex: string) => void }) {
   return (
@@ -119,6 +138,8 @@ export function ScreenEditor({
 }) {
   const [saved, setSaved] = useState(child.screen);
   const [screen, setScreen] = useState<Screen>(() => JSON.parse(child.screen));
+  const [section, setSection] = useState<(typeof SECTIONS)[number]["value"]>("look");
+  const [face, setFace] = useState<Face>(); // picked in the preview, not sent either
   const [device, setDevice] = useState<"phone" | "tablet">("tablet");
   const [tab, setTab] = useState<KidTab>("chores");
   const [tried, setTried] = useState<string[]>([]); // chores ticked in the preview, never sent anywhere
@@ -149,19 +170,7 @@ export function ScreenEditor({
 
   return (
     <div className="flex flex-col xl:h-dvh">
-      <PageHeader
-        title={
-          <>
-            <Button variant="ghost" size="icon" asChild className="-ml-2">
-              <Link href={`/app/children/${child.id}`} aria-label={`Back to ${child.name}`}>
-                <ArrowLeftIcon />
-              </Link>
-            </Button>
-            <KidAvatar child={child} />
-            <span className="truncate">{child.name}&apos;s screen</span>
-          </>
-        }
-      >
+      <ChildHeader child={child} page="screen">
         {child.customScreen && (
           <Button variant="ghost" size="sm" disabled={save.isPending} onClick={() => store(null)}>
             Follow age again
@@ -170,7 +179,7 @@ export function ScreenEditor({
         <Button size="sm" disabled={draft === saved || save.isPending} onClick={() => store(draft)}>
           Save
         </Button>
-      </PageHeader>
+      </ChildHeader>
 
       <div className="grid min-h-0 flex-1 xl:grid-cols-[400px_1fr]">
         <div className="order-2 min-h-0 overflow-y-auto max-xl:border-t xl:order-1 xl:border-r">
@@ -188,104 +197,187 @@ export function ScreenEditor({
             </p>
           </Group>
 
-          <Group title="Look">
-            <div className="grid grid-cols-3 gap-2">
-              {LOOKS.map(({ name, ...look }) => {
-                const on = look.background === screen.background && look.accent === screen.accent && look.scene === screen.scene;
-                return (
-                  <button
-                    key={name}
-                    type="button"
-                    aria-pressed={on}
-                    onClick={() => setScreen((s) => ({ ...s, ...look }))}
-                    className={cn("overflow-hidden rounded-lg border text-left text-[13px] transition-colors hover:border-muted/60", on && "border-primary")}
-                  >
-                    <span className="flex h-10 items-end justify-end p-1.5" style={{ background: look.background }}>
-                      <span className="size-4 rounded-full" style={{ background: look.accent }} />
-                    </span>
-                    <span className="block bg-surface px-2 py-1.5">{name}</span>
-                  </button>
-                );
-              })}
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <Colour label="Background" value={screen.background} onChange={(v) => set("background", v)} />
-              <Colour label="Buttons" value={screen.accent} onChange={(v) => set("accent", v)} />
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <Select
-                label="Picture"
-                value={screen.scene}
-                onValueChange={(v) => set("scene", v)}
-                options={[
-                  { value: "meadow", label: "Meadow picture" },
-                  { value: "ocean", label: "Ocean picture" },
-                  { value: "space", label: "Space picture" },
-                  { value: "none", label: "No picture" },
-                ]}
-              />
-              <Select
-                label="Lettering"
-                value={screen.font}
-                onValueChange={(v) => set("font", v)}
-                options={[
-                  { value: "round", label: <span className="font-round">Round letters</span> },
-                  { value: "clean", label: "Plain letters" },
-                  { value: "mono", label: <span className="font-mono">Code letters</span> },
-                ]}
-              />
-            </div>
-            <Segmented
-              label="Size"
-              value={screen.size}
-              onValueChange={(v) => set("size", v)}
-              options={[
-                { value: "small", label: "Small" },
-                { value: "medium", label: "Medium" },
-                { value: "large", label: "Large" },
-              ]}
-            />
-            <Segmented
-              label="Chore layout"
-              value={screen.layout}
-              onValueChange={(v) => set("layout", v)}
-              options={[
-                { value: "tiles", label: "Picture tiles" },
-                { value: "list", label: "Checklist" },
-              ]}
-            />
-          </Group>
+          <div className="sticky top-0 z-10 border-b bg-background px-4 py-3 sm:px-6">
+            <Segmented label="What to change" value={section} onValueChange={setSection} options={[...SECTIONS]} />
+          </div>
 
-          <Group title="Words">
-            <div className="grid grid-cols-[1fr_120px] gap-3">
+          {section === "look" && (
+            <Group title="Colours and picture">
+              <div className="grid grid-cols-3 gap-2">
+                {LOOKS.map(({ name, ...look }) => {
+                  const on = look.background === screen.background && look.accent === screen.accent && look.scene === screen.scene;
+                  return (
+                    <button
+                      key={name}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => setScreen((s) => ({ ...s, ...look }))}
+                      style={{ background: look.background, color: inkOn(look.background), "--kid-bg": look.background } as CSSProperties}
+                      className={cn(
+                        "relative h-16 overflow-hidden rounded-lg border text-left text-[13px] transition-colors hover:border-muted",
+                        on && "border-primary ring-2 ring-primary"
+                      )}
+                    >
+                      <Scene scene={look.scene} small />
+                      <span className="absolute top-1.5 left-2 font-medium">{name}</span>
+                      {look.scene === "none" && (
+                        <span className="absolute right-2 bottom-2 size-4 rounded-full" style={{ background: look.accent }} />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+              <Choice label="Your own mix">
+                <div className="grid grid-cols-2 gap-2">
+                  <Colour label="Background" value={screen.background} onChange={(v) => set("background", v)} />
+                  <Colour label="Buttons" value={screen.accent} onChange={(v) => set("accent", v)} />
+                </div>
+              </Choice>
+              <div className="grid grid-cols-2 gap-3">
+                <Choice label="Picture">
+                  <Select
+                    label="Picture"
+                    value={screen.scene}
+                    onValueChange={(v) => set("scene", v)}
+                    options={[
+                      { value: "meadow", label: "Meadow" },
+                      { value: "ocean", label: "Ocean" },
+                      { value: "space", label: "Space" },
+                      { value: "dinosaurs", label: "Dinosaurs" },
+                      { value: "castle", label: "Castle" },
+                      { value: "snow", label: "Snow" },
+                      { value: "none", label: "None" },
+                    ]}
+                  />
+                </Choice>
+                <Choice label="Letters">
+                  <Select
+                    label="Letters"
+                    value={screen.font}
+                    onValueChange={(v) => set("font", v)}
+                    options={[
+                      { value: "round", label: <span className="font-round">Round</span> },
+                      { value: "clean", label: "Plain" },
+                      { value: "mono", label: <span className="font-mono">Code</span> },
+                    ]}
+                  />
+                </Choice>
+              </div>
+              <Choice label="Shape for points">
+                <Segmented
+                  label="Shape for points"
+                  value={screen.symbol}
+                  onValueChange={(v) => set("symbol", v)}
+                  options={(Object.keys(SYMBOLS) as Screen["symbol"][]).map((id) => ({
+                    value: id,
+                    label: (
+                      <>
+                        <Point symbol={id} />
+                        <span className="sr-only">{SYMBOLS[id].name}</span>
+                      </>
+                    ),
+                  }))}
+                />
+              </Choice>
+              <Choice label="Corners">
+                <Segmented
+                  label="Corners"
+                  value={screen.corners}
+                  onValueChange={(v) => set("corners", v)}
+                  options={[
+                    { value: "round", label: "Round" },
+                    { value: "soft", label: "Soft" },
+                    { value: "square", label: "Square" },
+                  ]}
+                />
+              </Choice>
+            </Group>
+          )}
+
+          {section === "layout" && (
+            <>
+              <Group title="Chores">
+                <Choice label="Show them as">
+                  <Segmented
+                    label="Show chores as"
+                    value={screen.layout}
+                    onValueChange={(v) => set("layout", v)}
+                    options={[
+                      { value: "one", label: "One at a time" },
+                      { value: "tiles", label: "Pictures" },
+                      { value: "list", label: "Checklist" },
+                    ]}
+                  />
+                </Choice>
+                <Choice label="Size of everything">
+                  <Segmented
+                    label="Size of everything"
+                    value={screen.size}
+                    onValueChange={(v) => set("size", v)}
+                    options={[
+                      { value: "small", label: "Small" },
+                      { value: "medium", label: "Medium" },
+                      { value: "large", label: "Large" },
+                    ]}
+                  />
+                </Choice>
+              </Group>
+              <Group title="On the first page">
+                <BlockList blocks={screen.blocks} onChange={(b) => set("blocks", b)} />
+              </Group>
+              <Group title="Other pages">
+                <SwitchRow label="Rewards" hint="Let them spend points themselves" checked={screen.rewards} onCheckedChange={(v) => set("rewards", v)} />
+                <SwitchRow label="History" hint="Every point in and out" checked={screen.history} onCheckedChange={(v) => set("history", v)} />
+                <SwitchRow
+                  label="My look"
+                  hint={`${child.name} can change the colours, picture, letters, points shape and face`}
+                  checked={screen.kidLook}
+                  onCheckedChange={(v) => set("kidLook", v)}
+                />
+              </Group>
+            </>
+          )}
+
+          {section === "words" && (
+            <Group title="What it says">
               <Field label="Headline" hint="{name} turns into their name">
                 <Input maxLength={40} value={screen.greeting} onChange={(e) => set("greeting", e.target.value)} />
               </Field>
-              <Field label="Points are">
-                <Input maxLength={12} value={screen.currency} onChange={(e) => set("currency", e.target.value)} />
+              <Field label="When a chore is finished" hint="Leave empty for only the falling points">
+                <Input
+                  maxLength={40}
+                  disabled={!screen.celebrate}
+                  placeholder="Well done, {name}"
+                  value={screen.cheer}
+                  onChange={(e) => set("cheer", e.target.value)}
+                />
               </Field>
-            </div>
-          </Group>
+              <div className="grid grid-cols-3 gap-3">
+                <Field label="Chores are">
+                  <Input maxLength={12} value={screen.choresName} onChange={(e) => set("choresName", e.target.value)} />
+                </Field>
+                <Field label="Rewards are">
+                  <Input maxLength={12} value={screen.rewardsName} onChange={(e) => set("rewardsName", e.target.value)} />
+                </Field>
+                <Field label="Points are">
+                  <Input maxLength={12} value={screen.currency} onChange={(e) => set("currency", e.target.value)} />
+                </Field>
+              </div>
+            </Group>
+          )}
 
-          <Group title="On the first page">
-            <BlockList blocks={screen.blocks} onChange={(b) => set("blocks", b)} />
-          </Group>
-
-          <Group title="Other pages">
-            <SwitchRow label="Rewards" hint="Let them spend points themselves" checked={screen.rewards} onCheckedChange={(v) => set("rewards", v)} />
-            <SwitchRow label="History" hint="Every point in and out" checked={screen.history} onCheckedChange={(v) => set("history", v)} />
-          </Group>
-
-          <Group title="Fun and help">
-            <SwitchRow label="Falling stars" hint="When a chore is finished" checked={screen.celebrate} onCheckedChange={(v) => set("celebrate", v)} />
-            <SwitchRow label="Sounds" checked={screen.sounds} onCheckedChange={(v) => set("sounds", v)} />
-            <SwitchRow label="Read out loud" hint="For children who cannot read yet" checked={screen.readAloud} onCheckedChange={(v) => set("readAloud", v)} />
-          </Group>
+          {section === "extras" && (
+            <Group title="Fun and help">
+              <SwitchRow label="Falling points" hint="When a chore is finished" checked={screen.celebrate} onCheckedChange={(v) => set("celebrate", v)} />
+              <SwitchRow label="Sounds" hint="Little tunes for taps and finished chores" checked={screen.sounds} onCheckedChange={(v) => set("sounds", v)} />
+              <SwitchRow label="Read out loud" hint="For children who cannot read yet" checked={screen.readAloud} onCheckedChange={(v) => set("readAloud", v)} />
+            </Group>
+          )}
         </div>
 
         <div className="order-1 flex min-h-0 flex-col items-center gap-4 p-4 sm:p-6 xl:order-2">
           <div className="flex w-full items-center justify-between gap-4">
-            <p className="text-[13px] text-muted">Try it. Nothing you tap here is saved</p>
+            <p className="text-[13px] text-muted">Try it. Chores you tick here do not count</p>
             <Segmented
               label="Preview device"
               value={device}
@@ -303,7 +395,7 @@ export function ScreenEditor({
             )}
           >
             <KidScreen
-              child={child}
+              child={{ ...child, ...face }}
               screen={screen}
               chores={previewChores}
               rewards={rewards.length ? rewards : SAMPLE_REWARDS}
@@ -312,6 +404,8 @@ export function ScreenEditor({
               onTab={setTab}
               onDone={(chore) => setTried((t) => [...t, chore.id])}
               onRedeem={() => {}}
+              onLook={(look) => setScreen((s) => ({ ...s, ...look }))}
+              onFace={setFace}
             />
           </div>
         </div>

@@ -41,6 +41,16 @@ function Fish({ x, y, body, fin }: { x: number; y: number; body: string; fin: st
   );
 }
 
+function Pine({ x, y }: { x: number; y: number }) {
+  return (
+    <g>
+      <path d={`M${x - 5} ${y}h10v16h-10z`} fill="#7b4a2b" />
+      <path d={`M${x} ${y - 92}l22 36h-10l18 28h-12l16 28h-68l16-28h-12l18-28h-10z`} fill="#2f7a5b" />
+      <path d={`M${x} ${y - 92}l13 21q-6 6-13 0-7 6-13 0z`} fill="#ffffff" />
+    </g>
+  );
+}
+
 /**
  * Drawn back to front: far things, the land, near things, then a hill in the page's own colour, so the
  * picture runs into the page instead of stopping at an edge. Land stretches with the screen, things do not.
@@ -48,6 +58,8 @@ function Fish({ x, y, body, fin }: { x: number; y: number; body: string; fin: st
 type Layers = { far: (poke?: () => void) => ReactNode; land: ReactNode; near: (poke?: () => void) => ReactNode };
 
 const STARS = [[4, 104], [15, 82], [27, 118], [38, 88], [49, 96], [57, 120], [68, 84]];
+
+const SNOW = [[6, 92], [17, 116], [30, 84], [43, 110], [54, 80], [63, 118], [74, 60], [86, 88], [95, 50]];
 
 const SCENES: Record<Exclude<Screen["scene"], "none">, Layers> = {
   meadow: {
@@ -141,14 +153,126 @@ const SCENES: Record<Exclude<Screen["scene"], "none">, Layers> = {
       </Poke>
     ),
   },
+  dinosaurs: {
+    far: (poke) => (
+      <Poke onPoke={poke}>
+        <circle cx="146" cy="60" r="9" fill="#d9cdb4" />
+        <circle cx="162" cy="68" r="12" fill="#d9cdb4" />
+        <path d="M70 176l58-88h44l58 88z" fill="#8a5a44" />
+        <path d="M128 88h44l12 18-10 14-9-12-11 26-10-24-12 16-12-22z" fill="#e2572b" />
+      </Poke>
+    ),
+    land: (
+      <>
+        <path d="M0 158C180 128 340 140 520 154S840 156 1000 138V232H0z" fill="#b7c77a" />
+        <path d="M0 188C160 158 330 166 500 180S820 188 1000 166V232H0z" fill="#8fae5a" />
+      </>
+    ),
+    near: (poke) => (
+      <>
+        <Poke onPoke={poke}>
+          <path d="M210 220q6-44-2-84l8-2q12 42 8 86z" fill="#7b4a2b" />
+          <path d="M212 136q-30-20-46 8 24-8 46-8zM212 136q-12-30-42-24 26 6 42 24zM212 136q8-32 40-26-28 6-40 26zM212 136q30-16 44 12-22-12-44-12z" fill="#4c9148" />
+        </Poke>
+        <Poke onPoke={poke}>
+          <path
+            d="M268 208q-4-30 20-38 14-5 22-22 5-14 4-34-1-18 16-20 20-2 24 12 1 8-8 8l-14 1q2 34-2 52 0 26-8 41h-12v-18q-12 4-20 0v18z"
+            fill="#4a8f8a"
+          />
+          <path d="M272 196q-14 14-34 8 20 0 30-24z" fill="#4a8f8a" />
+          <circle cx="334" cy="103" r="2.5" fill="#171717" />
+          <circle cx="290" cy="184" r="4" fill="#3a7571" />
+          <circle cx="304" cy="176" r="3" fill="#3a7571" />
+          <circle cx="306" cy="188" r="3.5" fill="#3a7571" />
+        </Poke>
+      </>
+    ),
+  },
+  castle: {
+    far: (poke) => (
+      <>
+        <Poke onPoke={poke}>
+          <path d="M44 112a12 12 0 0 1 2-24 19 19 0 0 1 36-4 15 15 0 0 1 17 28z" fill="#ffffff" />
+        </Poke>
+        <Poke onPoke={poke}>
+          <path d="M168 200v-72h10v8h10v-8h10v8h10v-8h10v8h10v-8h10v72z" fill="#b9a4e3" />
+          <path d="M136 200v-88h34v88zM236 200v-88h34v88z" fill="#a48bd6" />
+          <path d="M130 112l23-42 23 42zM230 112l23-42 23 42z" fill="#cf2e2a" />
+          <path d="M153 70v-16l16 6-16 6zM253 70v-16l16 6-16 6z" fill="#fdb827" />
+          <path d="M147 134a6 6 0 0 1 12 0v12h-12zM247 134a6 6 0 0 1 12 0v12h-12z" fill="#5b3f94" />
+        </Poke>
+      </>
+    ),
+    land: (
+      <>
+        <path d="M0 160C180 134 340 146 520 158S840 160 1000 144V232H0z" fill="#a9d18a" />
+        <path d="M0 190C160 162 330 170 500 184S820 190 1000 170V232H0z" fill="#79b765" />
+      </>
+    ),
+    near: (poke) => (
+      <>
+        <Poke onPoke={poke}>
+          <path d="M296 176h16v42h-16z" fill="#fff3df" />
+          <path d="M272 180q4-34 32-34t32 34q-32 10-64 0z" fill="#cf2e2a" />
+          <circle cx="290" cy="166" r="5" fill="#ffffff" />
+          <circle cx="308" cy="158" r="5" fill="#ffffff" />
+          <circle cx="320" cy="172" r="4" fill="#ffffff" />
+        </Poke>
+        <Poke onPoke={poke}>
+          <Flower x={236} y={184} petal="#ffffff" />
+        </Poke>
+        <Poke onPoke={poke}>
+          <Flower x={348} y={188} petal="#fdb827" />
+        </Poke>
+      </>
+    ),
+  },
+  snow: {
+    far: (poke) => (
+      <Poke onPoke={poke}>
+        <path d="M40 180l70-104 40 56 30-38 66 86z" fill="#8fb0c9" />
+        <path d="M110 76l22 32-12 8-10-8-10 10-12-9zM180 94l19 25-10 6-9-8-10 7-5-9z" fill="#ffffff" />
+      </Poke>
+    ),
+    land: (
+      <>
+        <path d="M0 156C180 126 340 138 520 154S840 156 1000 136V232H0z" fill="#ffffff" />
+        <path d="M0 188C160 160 330 168 500 182S820 188 1000 168V232H0z" fill="#eaf4fa" />
+      </>
+    ),
+    near: (poke) => (
+      <>
+        <Poke onPoke={poke}>
+          <Pine x={222} y={202} />
+        </Poke>
+        <Poke onPoke={poke}>
+          <circle cx="306" cy="194" r="25" fill="#ffffff" stroke="#c3d8e6" strokeWidth="2" />
+          <circle cx="306" cy="156" r="18" fill="#ffffff" stroke="#c3d8e6" strokeWidth="2" />
+          <path d="M291 142h30v-5h-6v-19h-18v19h-6z" fill="#23324a" />
+          <path d="M290 168q16 9 32 0v7q-4 2-8 3v16h-8v-15q-9 0-16-4z" fill="#cf2e2a" />
+          <circle cx="300" cy="153" r="2.2" fill="#171717" />
+          <circle cx="312" cy="153" r="2.2" fill="#171717" />
+          <path d="M305 158l-14 4 14 1z" fill="#f59324" />
+        </Poke>
+      </>
+    ),
+  },
 };
 
-export function Scene({ scene, onPoke }: { scene: Screen["scene"]; onPoke?: () => void }) {
+/** `small` is for a card to pick it from: everything shows, in the same proportions. */
+export function Scene({ scene, small, onPoke }: { scene: Screen["scene"]; small?: boolean; onPoke?: () => void }) {
   if (scene === "none") return null;
   const { far, land, near } = SCENES[scene];
-  const things = "absolute inset-y-0 right-5 h-full w-[calc(100%-40px)] max-w-5xl @5xl:right-[calc(50%-492px)]";
+  const things = small ? "absolute inset-0 size-full" : "absolute inset-y-0 right-5 h-full w-[calc(100%-40px)] max-w-5xl @5xl:right-[calc(50%-492px)]";
   return (
     <div aria-hidden className="absolute inset-0 touch-manipulation overflow-hidden [&_svg]:pointer-events-none">
+      {scene === "snow" && (
+        <svg className="absolute inset-0 size-full">
+          {SNOW.map(([x, y]) => (
+            <circle key={x} cx={`${x}%`} cy={y} r={x % 2 ? 3 : 4.5} fill="#ffffff" />
+          ))}
+        </svg>
+      )}
       {scene === "space" && (
         <svg className="absolute inset-0 size-full">
           {STARS.map(([x, y]) => (
@@ -164,7 +288,7 @@ export function Scene({ scene, onPoke }: { scene: Screen["scene"]; onPoke?: () =
       <svg viewBox="0 0 1000 232" preserveAspectRatio="none" className="absolute inset-0 size-full">
         {land}
       </svg>
-      <svg viewBox="0 0 360 232" preserveAspectRatio="xMaxYMax meet" className={cn(things, "@max-md:hidden") /* the buddy's speech bubble needs the room on a phone */}>
+      <svg viewBox="0 0 360 232" preserveAspectRatio="xMaxYMax meet" className={cn(things, !small && "@max-md:hidden") /* the buddy's speech bubble needs the room on a phone */}>
         {near(onPoke)}
       </svg>
       <svg viewBox="0 0 1000 232" preserveAspectRatio="none" className="absolute inset-0 size-full">

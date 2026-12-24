@@ -8,7 +8,7 @@ import { Star } from "@/components/star";
 import type { Child, Completion } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-const STATUS = { approved: "Approved", submitted: "Waiting for you", pending: "Waiting for you", rejected: "Sent back" };
+const STATUS = { approved: "Approved", submitted: "To check", pending: "To check", rejected: "Sent back" };
 
 function Cell({ child, day, items }: { child: Child; day: Date; items: Completion[] }) {
   const [open, setOpen] = useState(false);

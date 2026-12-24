@@ -72,7 +72,14 @@ export function WeekDashboard() {
 
   return (
     <>
-      <PageHeader title={formatWeek(monday)}>
+      <PageHeader
+        title={
+          <>
+            Home
+            <span className="truncate text-sm font-normal text-muted">{formatWeek(monday)}</span>
+          </>
+        }
+      >
         <Button variant="outline" size="icon" aria-label="Week before" onClick={() => setOffset(offset - 1)}>
           <ChevronLeftIcon />
         </Button>
@@ -102,10 +109,10 @@ export function WeekDashboard() {
               value={data?.children.reduce((sum, c) => sum + c.pointBalance, 0) ?? 0}
               note={`Across ${data?.children.length ?? 0} ${data?.children.length === 1 ? "child" : "children"}`}
             />
-            <Stat label="Waiting for you" value={waiting} note={waiting ? "Chores and rewards" : "All answered"} />
+            <Stat label="To check" value={waiting} note={waiting ? "Chores and rewards" : "All answered"} />
           </dl>
           <div className="flex-1 xl:grid xl:grid-cols-[1fr_400px]">
-            <Section title="Chore chart" aside="Outlined stars are waiting for you" className="xl:border-r">
+            <Section title="Chore chart" aside="Outlined stars are still to check" className="xl:border-r">
               {data ? <WeekChart childList={data.children} completions={thisWeek} monday={monday} /> : <RowsLoading />}
               {data?.chores.length === 0 && (
                 <Empty title="There is nothing to earn stars for yet">
@@ -118,7 +125,7 @@ export function WeekDashboard() {
                 </Empty>
               )}
             </Section>
-            <Section title="Waiting for you" className="border-t xl:border-t-0">
+            <Section title="To check" className="border-t xl:border-t-0">
               {data ? (
                 <Reviews
                   items={{ children: data.children, completions: data.pendingCompletions, redemptions: data.pendingRedemptions }}

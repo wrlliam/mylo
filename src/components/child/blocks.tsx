@@ -2,12 +2,11 @@
 
 import { ChevronRightIcon, SpeakerLoudIcon } from "@radix-ui/react-icons";
 import { AnimatePresence, motion } from "motion/react";
-import { useState, type ReactNode } from "react";
+import { createContext, use, useState, type ReactNode } from "react";
 import { KidAvatar, type AvatarOf } from "@/components/kid-avatar";
-import { Star } from "@/components/star";
 import { weekStart } from "@/lib/chores";
 import { chime, speak } from "@/lib/play";
-import type { Screen } from "@/lib/screen";
+import { SYMBOLS, type Screen } from "@/lib/screen";
 import type { KidChore, KidReward, Transaction } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -15,6 +14,30 @@ import { cn } from "@/lib/utils";
 export const card = "rounded-3xl bg-(--kid-card)";
 export const key =
   "shadow-[0_4px_0_var(--kid-edge)] transition-[transform,box-shadow] duration-100 enabled:active:translate-y-[3px] enabled:active:shadow-[0_1px_0_var(--kid-edge)]";
+
+export const FONT = { round: "font-round", clean: "font-sans", mono: "font-mono" };
+export const kidButton =
+  "inline-flex h-12 items-center justify-center gap-2 rounded-2xl bg-(--kid-accent) px-5 font-semibold text-(--kid-accent-ink) disabled:opacity-50";
+
+export const PointSymbol = createContext<Screen["symbol"]>("star");
+
+/** One point, in the shape this child has. `symbol` shows another one than theirs. */
+export function Point({ className, outline, symbol }: { className?: string; outline?: boolean; symbol?: Screen["symbol"] }) {
+  const own = use(PointSymbol);
+  const { path, colour } = SYMBOLS[symbol ?? own];
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden color={colour} className={cn("size-4 shrink-0", className)}>
+      <path
+        d={path}
+        fillRule="evenodd"
+        fill={outline ? "none" : "currentColor"}
+        stroke="currentColor"
+        strokeWidth={outline ? 1.5 : 0}
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
 
 /** "1 star", "3 stars" */
 export const amount = (n: number, currency: string) => `${n} ${n === 1 ? currency.replace(/s$/, "") : currency}`;
@@ -37,7 +60,7 @@ export function Plate({ icon, index, className, children }: { icon: string; inde
       className={cn("relative grid shrink-0 place-items-center rounded-2xl leading-none", className)}
       style={{ background: `color-mix(in srgb, ${STICKERS[index % STICKERS.length]} 32%, var(--kid-card))` }}
     >
-      {icon || <Star className="size-[1em]" />}
+      {icon || <Point className="size-[1em]" />}
       {children}
     </span>
   );
@@ -116,7 +139,7 @@ export function Buddy({
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-/** The sticker chart: a star on every day something got approved. */
+/** The sticker chart: a point on every day something got approved. */
 export function Week({ history }: { history: Transaction[] }) {
   const monday = weekStart();
   const done = DAYS.map((_, i) => {
@@ -137,12 +160,12 @@ export function Week({ history }: { history: Transaction[] }) {
           <li key={day} className="grid justify-items-center gap-1.5">
             <span
               className={cn(
-                "grid aspect-square w-full max-w-12 place-items-center rounded-xl",
+                "grid aspect-square w-full max-w-12 place-items-center rounded-(--kid-r)",
                 done[i] > 0 ? "bg-(--kid-star)" : "bg-(--kid-bg)",
                 i === today && "ring-2 ring-(--kid-accent)"
               )}
             >
-              {done[i] > 0 && <Star className="size-[62%]" />}
+              {done[i] > 0 && <Point className="size-[62%]" />}
               <span className="sr-only">{done[i]} done</span>
             </span>
             <span className={cn("text-[12px] leading-4", i === today ? "font-semibold" : "text-(--kid-soft)")}>{day}</span>
@@ -207,7 +230,7 @@ function Sticker({ state }: { state: KidChore["state"] }) {
           transition={{ type: "spring", stiffness: 420, damping: 20 }}
           className="grid size-full place-items-center"
         >
-          <Star outline={state === "waiting"} className="size-full" />
+          <Point outline={state === "waiting"} className="size-full" />
         </motion.span>
       )}
     </AnimatePresence>
@@ -217,7 +240,7 @@ function Sticker({ state }: { state: KidChore["state"] }) {
 function Worth({ points, className }: { points: string; className?: string }) {
   return (
     <span className={cn("inline-flex items-center gap-1 text-[15px] text-(--kid-soft) tabular-nums", className)}>
-      <Star className="size-4" />
+      <Point className="size-4" />
       {points}
     </span>
   );
@@ -235,9 +258,10 @@ export function Chores({
   wide: boolean;
   onPick: (chore: KidChore) => void;
 }) {
+  const [skipped, setSkipped] = useState(0);
   const heading = (
     <Heading
-      title="Chores"
+      title={screen.choresName}
       aside={chores.length ? `${chores.filter((c) => !isOpen(c)).length} of ${chores.length} done` : undefined}
     />
   );
@@ -245,7 +269,7 @@ export function Chores({
     return (
       <section>
         {heading}
-        <Nothing>No chores right now</Nothing>
+        <Nothing>Nothing to do right now</Nothing>
       </section>
     );
   }
@@ -261,6 +285,62 @@ export function Chores({
         <SpeakerLoudIcon className="size-5" />
       </button>
     );
+
+  if (screen.layout === "one") {
+    const open = chores.filter(isOpen);
+    const chore = open[skipped % open.length];
+    return (
+      <section>
+        {heading}
+        {chore ? (
+          <div className={cn(card, "relative p-3")}>
+            <Plate icon={chore.icon} index={chores.indexOf(chore)} className="h-44 w-full text-[96px] @max-md:h-32 @max-md:text-[72px]" />
+            {hear(chore, "top-4 right-4")}
+            <div className="grid gap-4 px-2 pt-4 pb-1">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <h3 className="text-[24px] leading-7 font-semibold">{chore.title}</h3>
+                  <p className="mt-1 text-[16px] text-(--kid-soft)">{STATE_LABEL[chore.state] || chore.description}</p>
+                </div>
+                <Worth points={String(chore.pointValue)} className="pt-1 text-[18px]" />
+              </div>
+              <div className="flex gap-2 pb-1">
+                <button type="button" onClick={() => onPick(chore)} className={cn(kidButton, key, "flex-1")}>
+                  Done it
+                </button>
+                {open.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => setSkipped(skipped + 1)}
+                    className="h-12 rounded-2xl border-2 border-(--kid-line) px-4 font-medium"
+                  >
+                    Another one
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <Nothing>All done, every single one</Nothing>
+        )}
+        {/* What is finished stays in sight, so the pile of stickers grows. */}
+        <ul className="mt-4 flex flex-wrap gap-2">
+          {chores.map((c, i) => (
+            <li key={c.id}>
+              <Plate icon={c.icon} index={i} className={cn("size-12 text-[24px]", !isOpen(c) && "text-[0px]")}>
+                <span className="absolute size-9">
+                  <Sticker state={c.state} />
+                </span>
+              </Plate>
+              <span className="sr-only">
+                {c.title} {STATE_LABEL[c.state]}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </section>
+    );
+  }
 
   if (screen.layout === "list") {
     return (
@@ -283,7 +363,7 @@ export function Chores({
                 >
                   <span
                     className={cn(
-                      "grid size-7 shrink-0 place-items-center rounded-lg",
+                      "grid size-7 shrink-0 place-items-center rounded-(--kid-r)",
                       open ? "border-2 border-(--kid-line) transition-colors group-hover:border-(--kid-accent)" : "p-0.5"
                     )}
                   >
@@ -348,7 +428,7 @@ export function Chores({
   );
 }
 
-/** Flat stars tumbling down the screen. Lives inside the kid screen, so previews stay in their frame. */
+/** Points tumbling down the screen. Lives inside the kid screen, so previews stay in their frame. */
 export function Confetti() {
   return (
     <div aria-hidden className="pointer-events-none absolute inset-0 z-20 overflow-hidden">
@@ -356,12 +436,12 @@ export function Confetti() {
         <motion.span
           key={i}
           className="absolute -top-8"
-          style={{ left: `${(i * 37) % 100}%`, color: STICKERS[i % STICKERS.length] }}
+          style={{ left: `${(i * 37) % 100}%` }}
           initial={{ y: 0 }}
           animate={{ y: "120cqh", x: ((i % 7) - 3) * 22, rotate: (i % 2 ? 1 : -1) * 320 }}
           transition={{ duration: 1.5 + (i % 5) * 0.2, delay: (i % 8) * 0.05, ease: "easeIn" }}
         >
-          <Star className={cn("text-inherit", i % 3 ? "size-4" : "size-7")} />
+          <Point className={i % 3 ? "size-4" : "size-7"} />
         </motion.span>
       ))}
     </div>

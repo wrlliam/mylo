@@ -6,28 +6,18 @@ import { Button } from "@/components/ui/button";
 import { Segmented, SwitchRow } from "@/components/ui/controls";
 import { Modal } from "@/components/ui/dialog";
 import { Field, Input, PinInput } from "@/components/ui/input";
+import { FACE_SEEDS, FACE_STYLES } from "@/lib/faces";
 import { useGqlMutation } from "@/lib/graphql/client";
 import { stageForAge } from "@/lib/screen";
 import type { Child } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-const SEEDS = [
-  "pixel-panda", "robo-zap", "cyber-bolt", "neon-frog", "turbo-bear", "glitch-fox",
-  "spark-owl", "disco-bot", "mega-sloth", "ultra-cat", "hyper-dog", "chill-dino",
-];
-const STYLES = [
-  { value: "thumbs", label: "Thumbs" },
-  { value: "bottts-neutral", label: "Robots" },
-  { value: "big-smile", label: "People" },
-  { value: "pixel-art", label: "Pixels" },
-];
-
 /** Adds a child, or edits one when `child` is given. Mount it fresh each time it opens. */
 export function ChildDialog({ child, onClose }: { child?: Child; onClose: () => void }) {
   const [name, setName] = useState(child?.name ?? "");
   const [age, setAge] = useState(child?.age ? String(child.age) : "");
-  const [iconSeed, setIconSeed] = useState(child?.iconSeed ?? SEEDS[0]);
-  const [iconStyle, setIconStyle] = useState(child?.iconStyle ?? STYLES[0].value);
+  const [iconSeed, setIconSeed] = useState(child?.iconSeed ?? FACE_SEEDS[0]);
+  const [iconStyle, setIconStyle] = useState(child?.iconStyle ?? FACE_STYLES[0].value);
   const [pinEnabled, setPinEnabled] = useState(child?.pinEnabled ?? false);
   const [pin, setPin] = useState("");
   const save = useGqlMutation<{ id?: string; input: Record<string, unknown> }>(
@@ -37,7 +27,7 @@ export function ChildDialog({ child, onClose }: { child?: Child; onClose: () => 
     child ? "Saved" : `${name} added`
   );
   const needsPin = pinEnabled && !child?.pinEnabled;
-  const seeds = SEEDS.includes(iconSeed) ? SEEDS : [iconSeed, ...SEEDS.slice(1)];
+  const seeds = FACE_SEEDS.includes(iconSeed) ? FACE_SEEDS : [iconSeed, ...FACE_SEEDS.slice(1)];
 
   return (
     <Modal open onOpenChange={(o) => !o && onClose()} title={child ? `Edit ${child.name}` : "Add a child"}>
@@ -72,7 +62,7 @@ export function ChildDialog({ child, onClose }: { child?: Child; onClose: () => 
 
         <div className="grid gap-3">
           <span className="text-sm font-medium">Face</span>
-          <Segmented label="Face style" value={iconStyle} onValueChange={setIconStyle} options={STYLES} />
+          <Segmented label="Face style" value={iconStyle} onValueChange={setIconStyle} options={FACE_STYLES} />
           <div role="radiogroup" aria-label="Face" className="grid grid-cols-6 gap-2">
             {seeds.map((seed, i) => (
               <button

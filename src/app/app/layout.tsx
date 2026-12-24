@@ -1,133 +1,87 @@
 "use client";
 
 import {
-  BackpackIcon,
   CheckCircledIcon,
-  DashboardIcon,
-  DesktopIcon,
-  ExitIcon,
   GearIcon,
-  HamburgerMenuIcon,
+  HomeIcon,
   ListBulletIcon,
-  MoonIcon,
+  LockClosedIcon,
   PersonIcon,
-  StarIcon,
-  SunIcon,
 } from "@radix-ui/react-icons";
-import { useQueryClient } from "@tanstack/react-query";
-import { useTheme } from "next-themes";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
-import { Logo } from "@/components/star";
+import { useEffect, type ReactNode } from "react";
+import { KidAvatar } from "@/components/kid-avatar";
+import { Gift, Logo } from "@/components/star";
 import { Button } from "@/components/ui/button";
-import { Segmented } from "@/components/ui/controls";
 import { authClient } from "@/lib/auth/client";
 import { useGql } from "@/lib/graphql/client";
+import type { Child } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-const NAV = [
-  { href: "/app", label: "This week", icon: DashboardIcon },
-  { href: "/app/approvals", label: "Approvals", icon: CheckCircledIcon },
-  { href: "/app/children", label: "Children", icon: PersonIcon },
-  { href: "/app/chores", label: "Chores", icon: ListBulletIcon },
-  { href: "/app/rewards", label: "Rewards", icon: StarIcon },
-  { href: "/app/settings", label: "Settings", icon: GearIcon },
-];
+const HOME = { href: "/app", label: "Home", icon: HomeIcon };
+const CHECK = { href: "/app/approvals", label: "To check", icon: CheckCircledIcon };
+const CHILDREN = { href: "/app/children", label: "Children", icon: PersonIcon };
+const CHORES = { href: "/app/chores", label: "Chores", icon: ListBulletIcon };
+const REWARDS = { href: "/app/rewards", label: "Rewards", icon: Gift };
+const SETTINGS = { href: "/app/settings", label: "Settings", icon: GearIcon };
 
-const noop = () => () => {};
-
-function ThemePicker() {
-  const { theme, setTheme } = useTheme();
-  // The saved theme is only known in the browser.
-  const mounted = useSyncExternalStore(noop, () => true, () => false);
+function SideLink({ href, label, icon, count, active }: { href: string; label: string; icon: ReactNode; count?: number; active: boolean }) {
   return (
-    <Segmented
-      label="Theme"
-      value={mounted ? (theme ?? "") : ""}
-      onValueChange={setTheme}
-      options={[
-        { value: "light", label: <SunIcon aria-label="Light" /> },
-        { value: "dark", label: <MoonIcon aria-label="Dark" /> },
-        { value: "system", label: <DesktopIcon aria-label="Match device" /> },
-      ]}
-    />
+    <Link
+      href={href}
+      aria-current={active ? "page" : undefined}
+      className={cn(
+        "flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm transition-colors duration-150",
+        active ? "bg-raised font-medium" : "text-secondary hover:bg-raised hover:text-foreground"
+      )}
+    >
+      <span className={cn("grid w-5 shrink-0 place-items-center", !active && "text-muted")}>{icon}</span>
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+      {!!count && <Count n={count} />}
+    </Link>
   );
 }
 
-function Sidebar({ waiting }: { waiting: number }) {
-  const pathname = usePathname();
-  const router = useRouter();
-  const queryClient = useQueryClient();
-  const { data: session } = authClient.useSession();
-
+function Count({ n, className }: { n: number; className?: string }) {
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex h-14 shrink-0 items-center border-b px-5">
-        <Link href="/app" className="rounded-lg">
-          <Logo />
-        </Link>
-      </div>
-      <nav aria-label="Main" className="grid gap-0.5 p-3">
-        {NAV.map(({ href, label, icon: Icon }) => {
-          const active = href === "/app" ? pathname === href : pathname.startsWith(href);
-          return (
-            <Link
-              key={href}
-              href={href}
-              aria-current={active ? "page" : undefined}
-              className={cn(
-                "flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm transition-colors duration-150",
-                active ? "bg-raised font-medium" : "text-secondary hover:bg-raised hover:text-foreground"
-              )}
-            >
-              <Icon className={cn("shrink-0", !active && "text-muted")} />
-              <span className="flex-1">{label}</span>
-              {href === "/app/approvals" && waiting > 0 && (
-                <span className="font-mono text-[12px] text-accent tabular-nums">{waiting}</span>
-              )}
-            </Link>
-          );
-        })}
-      </nav>
-      <div className="mt-auto grid gap-3 border-t p-3">
-        <Button variant="outline" asChild>
-          <Link href={`/family?p=${session?.user.id ?? ""}`}>
-            <BackpackIcon />
-            Open kids&apos; screen
-          </Link>
-        </Button>
-        <ThemePicker />
-        <div className="flex items-center justify-between gap-2 pl-2.5">
-          <span className="truncate text-[13px] text-muted">{session?.user.email}</span>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Sign out"
-            onClick={async () => {
-              await authClient.signOut();
-              queryClient.clear();
-              router.push("/");
-            }}
-          >
-            <ExitIcon />
-          </Button>
-        </div>
-      </div>
+    <span className={cn("grid h-5 min-w-5 place-items-center rounded-full bg-primary px-1.5 font-mono text-[12px] text-white tabular-nums", className)}>
+      {n}
+      <span className="sr-only"> to check</span>
+    </span>
+  );
+}
+
+function SideGroup({ title, children }: { title?: string; children: ReactNode }) {
+  return (
+    <div className="grid gap-0.5">
+      {title && <p className="px-2.5 pb-2 text-[13px] text-muted">{title}</p>}
+      {children}
     </div>
+  );
+}
+
+function KidsButton({ className }: { className?: string }) {
+  const { data: session } = authClient.useSession();
+  return (
+    <Button variant="outline" asChild className={className}>
+      <Link href={`/family?p=${session?.user.id ?? ""}`}>
+        <LockClosedIcon />
+        Hand over to kids
+      </Link>
+    </Button>
   );
 }
 
 export default function AppLayout({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const [menuOn, setMenuOn] = useState<string | null>(null); // the page it was opened on, so navigating closes it
-  const menuOpen = menuOn === pathname;
   const { data } = useGql<{
     parentPinStatus: boolean;
     pendingCompletions: { id: string }[];
     pendingRedemptions: { id: string }[];
-  }>(`query { parentPinStatus pendingCompletions { id } pendingRedemptions { id } }`);
+    children: Pick<Child, "id" | "name" | "iconSeed" | "iconStyle">[];
+  }>(`query { parentPinStatus pendingCompletions { id } pendingRedemptions { id } children { id name iconSeed iconStyle } }`);
   const settingUp = pathname === "/app/setup-pin";
 
   useEffect(() => {
@@ -137,29 +91,83 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   if (settingUp) return children;
 
   const waiting = (data?.pendingCompletions.length ?? 0) + (data?.pendingRedemptions.length ?? 0);
+  const side = ({ href, label, icon: Icon }: typeof HOME | typeof REWARDS, count?: number) => (
+    <SideLink href={href} label={label} icon={<Icon />} count={count} active={pathname === href} />
+  );
+
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[248px_1fr]">
-      <header className="sticky top-0 z-40 flex h-14 items-center justify-between border-b bg-surface px-4 lg:hidden">
-        <Logo />
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label="Menu"
-          aria-expanded={menuOpen}
-          onClick={() => setMenuOn(menuOpen ? null : pathname)}
-        >
-          <HamburgerMenuIcon />
-        </Button>
+      <header className="flex h-14 items-center justify-between border-b bg-surface px-4 lg:hidden">
+        <Link href="/app" className="rounded-lg">
+          <Logo />
+        </Link>
+        <div className="flex items-center gap-2">
+          <KidsButton className="h-8 px-3 text-[13px]" />
+          <Button variant="ghost" size="icon" asChild className={cn(pathname === SETTINGS.href && "bg-raised text-foreground")}>
+            <Link href={SETTINGS.href} aria-label="Settings" aria-current={pathname === SETTINGS.href ? "page" : undefined}>
+              <GearIcon />
+            </Link>
+          </Button>
+        </div>
       </header>
-      <aside
-        className={cn(
-          "bg-surface lg:sticky lg:top-0 lg:block lg:h-dvh lg:border-r",
-          menuOpen ? "border-b" : "hidden"
-        )}
-      >
-        <Sidebar waiting={waiting} />
+
+      <aside className="hidden bg-surface lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:border-r">
+        <div className="flex h-14 shrink-0 items-center border-b px-5">
+          <Link href="/app" className="rounded-lg">
+            <Logo />
+          </Link>
+        </div>
+        <nav aria-label="Main" className="grid min-h-0 content-start gap-6 overflow-y-auto p-3">
+          <SideGroup>
+            {side(HOME)}
+            {side(CHECK, waiting)}
+          </SideGroup>
+          <SideGroup title="Children">
+            {data?.children.map((child) => (
+              <SideLink
+                key={child.id}
+                href={`/app/children/${child.id}`}
+                label={child.name}
+                icon={<KidAvatar child={child} className="size-5 rounded-md" />}
+                active={pathname.startsWith(`/app/children/${child.id}`)}
+              />
+            ))}
+            {side({ ...CHILDREN, label: data?.children.length ? "Add or edit" : "Add a child" })}
+          </SideGroup>
+          <SideGroup title="Set up">
+            {side(CHORES)}
+            {side(REWARDS)}
+            {side(SETTINGS)}
+          </SideGroup>
+        </nav>
+        <div className="mt-auto grid gap-2 border-t p-3">
+          <KidsButton />
+          <p className="text-center text-[13px] text-muted">Your PIN brings you back here</p>
+        </div>
       </aside>
-      <main className="flex min-w-0 flex-col">{children}</main>
+
+      <main className="flex min-w-0 flex-col max-lg:pb-20">{children}</main>
+
+      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t bg-surface px-1 lg:hidden">
+        {[HOME, CHECK, CHILDREN, CHORES, REWARDS].map(({ href, label, icon: Icon }) => {
+          const active = href === "/app" ? pathname === href : pathname.startsWith(href);
+          return (
+            <Link
+              key={href}
+              href={href}
+              aria-current={active ? "page" : undefined}
+              className={cn(
+                "relative grid h-16 content-center justify-items-center gap-1.5 text-[12px]",
+                active ? "font-medium text-accent" : "text-secondary"
+              )}
+            >
+              <Icon className="size-[18px]" />
+              {label}
+              {href === CHECK.href && waiting > 0 && <Count n={waiting} className="absolute top-1.5 left-1/2 ml-1.5" />}
+            </Link>
+          );
+        })}
+      </nav>
     </div>
   );
 }

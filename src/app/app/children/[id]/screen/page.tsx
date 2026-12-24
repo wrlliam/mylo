@@ -20,5 +20,6 @@ export default function ScreenPage({ params }: { params: Promise<{ id: string }>
     { id }
   );
   if (!data) return <RowsLoading />;
-  return <ScreenEditor child={data.child} chores={data.choresFor} rewards={data.rewards} history={data.pointHistory} />;
+  // Another age can mean another screen, so start over with it.
+  return <ScreenEditor key={data.child.age} child={data.child} chores={data.choresFor} rewards={data.rewards} history={data.pointHistory} />;
 }

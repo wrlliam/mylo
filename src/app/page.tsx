@@ -48,7 +48,7 @@ export default function LandingPage() {
                 Kids tick off chores on the family tablet. You approve them, and points turn into rewards you agreed on.
               </p>
               <Button size="lg" asChild className="justify-self-start">
-                <Link href="/login">
+                <Link href="/login?new">
                   Create your family
                   <ArrowRightIcon />
                 </Link>
@@ -95,7 +95,7 @@ export default function LandingPage() {
         <section className="flex flex-wrap items-center justify-between gap-6 bg-primary px-5 py-14 text-white sm:px-8">
           <h2 className="max-w-[18ch] text-[34px] leading-10 font-medium tracking-tight">Put the first chore on the chart tonight</h2>
           <Button size="lg" asChild className="bg-white text-[#171717] hover:bg-[#f2f2f2]">
-            <Link href="/login">Create your family</Link>
+            <Link href="/login?new">Create your family</Link>
           </Button>
         </section>
       </main>
