@@ -16,7 +16,7 @@ const FAQS = [
   },
   {
     q: "What happens to photos kids upload?",
-    a: "They stay on the server that runs Mylo, and only your family can open them.",
+    a: "They stay on the server that runs Mylo, and only your family can open them. Kids can always finish a chore without one.",
   },
 ];
 

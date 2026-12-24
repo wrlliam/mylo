@@ -15,6 +15,9 @@ export const env = createEnv({
     GOOGLE_CLIENT_SECRET: z.string().optional(),
     APPLE_CLIENT_ID: z.string().optional(),
     APPLE_CLIENT_SECRET: z.string().optional(),
+    CONTACT_EMAIL: z.string().optional(),
+    ALPHA_MODE: z.stringbool().default(false),
+    DISCORD_WEBHOOK_URL: z.url().optional(),
   },
   experimental__runtimeEnv: {},
   // Compose passes unset optional variables as empty strings.

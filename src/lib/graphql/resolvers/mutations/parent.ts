@@ -1,5 +1,6 @@
 import { GraphQLError } from "graphql";
 import { builder } from "../../builder";
+import { env } from "@/env";
 import { db } from "@/lib/db";
 import {
   child,
@@ -13,6 +14,7 @@ import {
 } from "@/lib/db/schema";
 import { and, eq, gte, sql } from "drizzle-orm";
 import { checkPin, hashPin } from "@/lib/auth/pin";
+import { postIdea } from "@/lib/ideas";
 import { ChildType } from "../../types/child";
 import { ChoreType, ChoreCompletionType } from "../../types/chore";
 import { RewardType, RewardRedemptionType } from "../../types/reward";
@@ -537,6 +539,16 @@ builder.mutationFields((t) => ({
           target: parentAccount.id,
           set: { pin: hashed, pinEnabled: true },
         });
+      return true;
+    },
+  }),
+
+  sendIdea: t.boolean({
+    args: { idea: t.arg.string({ required: true }) },
+    resolve: async (_root, args, ctx) => {
+      if (!ctx.parent) throw new GraphQLError("Not authenticated");
+      if (!env.ALPHA_MODE || !env.DISCORD_WEBHOOK_URL) throw new GraphQLError("Ideas are closed right now");
+      await postIdea(env.DISCORD_WEBHOOK_URL, ctx.parent.user.id, args.idea);
       return true;
     },
   }),

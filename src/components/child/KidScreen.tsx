@@ -332,7 +332,7 @@ export function KidScreen({
         open={!!photoFor}
         onClose={() => setPhotoFor(null)}
         title={photoFor?.title ?? ""}
-        description="Take a photo to show it is done"
+        description="Add a photo, or send it without one"
       >
         <PhotoPicker busy={busy} onSend={(photo) => save(() => onDone(photoFor!, photo))} />
       </KidDialog>
@@ -341,7 +341,7 @@ export function KidScreen({
   );
 }
 
-function PhotoPicker({ busy, onSend }: { busy: boolean; onSend: (photo: File) => void }) {
+function PhotoPicker({ busy, onSend }: { busy: boolean; onSend: (photo?: File) => void }) {
   const [photo, setPhoto] = useState<{ file: File; url: string } | null>(null);
   useEffect(() => () => void (photo && URL.revokeObjectURL(photo.url)), [photo]);
 
@@ -372,11 +372,11 @@ function PhotoPicker({ busy, onSend }: { busy: boolean; onSend: (photo: File) =>
       </label>
       <button
         type="button"
-        disabled={!photo || busy}
-        onClick={() => onSend(photo!.file)}
+        disabled={busy}
+        onClick={() => onSend(photo?.file)}
         className={cn(kidButton, key, "w-full")}
       >
-        {busy ? "Sending" : "Send it"}
+        {busy ? "Sending" : photo ? "Send it" : "Send without a photo"}
       </button>
     </div>
   );

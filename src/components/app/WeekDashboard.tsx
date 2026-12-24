@@ -3,6 +3,7 @@
 import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, PlusIcon } from "@radix-ui/react-icons";
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { IdeaBox } from "@/components/app/IdeaBox";
 import { Empty, PageHeader, RowsLoading, Section } from "@/components/app/page";
 import { Reviews } from "@/components/app/Reviews";
 import { WeekChart } from "@/components/app/WeekChart";
@@ -138,6 +139,7 @@ export function WeekDashboard() {
           </div>
         </>
       )}
+      <IdeaBox />
     </>
   );
 }

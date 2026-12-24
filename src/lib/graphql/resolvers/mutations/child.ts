@@ -66,7 +66,6 @@ builder.mutationFields((t) => ({
         if (choreRecord.state === "waiting" || choreRecord.state === "done") {
           throw new GraphQLError("You already did this one");
         }
-        if (choreRecord.requiresPhoto && !args.photoUrl) throw new GraphQLError("This one needs a photo");
 
         const auto = choreRecord.autoComplete;
         const [completion] = await tx

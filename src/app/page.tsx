@@ -2,6 +2,7 @@ import { ArrowRightIcon } from "@radix-ui/react-icons";
 import Link from "next/link";
 import { Demo, Room3D } from "@/components/landing/Demo";
 import { Faq } from "@/components/landing/Faq";
+import { LegalLinks } from "@/components/legal-links";
 import { Logo } from "@/components/star";
 import { Button } from "@/components/ui/button";
 
@@ -101,8 +102,8 @@ export default function LandingPage() {
       </main>
 
       <footer className="flex h-16 items-center justify-between px-5 text-sm text-muted sm:px-8">
-        <span>Mylo</span>
-        <span className="font-mono text-[12px]">© {new Date().getFullYear()}</span>
+        <LegalLinks />
+        <span className="font-mono text-[12px]">© {new Date().getFullYear()} Mylo</span>
       </footer>
     </div>
   );

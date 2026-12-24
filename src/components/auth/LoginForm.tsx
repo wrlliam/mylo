@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -18,6 +19,7 @@ export function LoginForm({ startNew }: { startNew?: boolean }) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
   const isNew = mode === "signup";
 
@@ -28,8 +30,10 @@ export function LoginForm({ startNew }: { startNew?: boolean }) {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
+    // The server refuses a new account without agreedToTerms, see src/lib/auth/server.ts.
+    const account = { email: email.trim(), password, name: name.trim() || email.split("@")[0], agreedToTerms: agreed };
     const { error } = isNew
-      ? await authClient.signUp.email({ email: email.trim(), password, name: name.trim() || email.split("@")[0] })
+      ? await authClient.signUp.email(account)
       : await authClient.signIn.email({ email: email.trim(), password });
     if (error) {
       toast.error(error.message ?? "That did not work. Try again");
@@ -79,6 +83,21 @@ export function LoginForm({ startNew }: { startNew?: boolean }) {
           />
         </Field>
         <PasswordField value={password} onValueChange={setPassword} isNew={isNew} />
+        {isNew && (
+          <label className="flex items-start gap-3 text-sm leading-5 text-secondary">
+            <input
+              type="checkbox"
+              required
+              checked={agreed}
+              onChange={(e) => setAgreed(e.target.checked)}
+              className="mt-0.5 size-4 shrink-0 accent-primary"
+            />
+            <span>
+              I am 18 or older, I agree to the <LegalLink href="/terms">terms of service</LegalLink> and I have read the{" "}
+              <LegalLink href="/privacy">privacy policy</LegalLink>
+            </span>
+          </label>
+        )}
         <Button type="submit" size="lg" disabled={busy || (isNew && !isStrongPassword(password))}>
           {isNew ? "Create account" : "Sign in"}
         </Button>
@@ -89,5 +108,14 @@ export function LoginForm({ startNew }: { startNew?: boolean }) {
         )}
       </form>
     </AuthShell>
+  );
+}
+
+/** In a new tab, so what is already typed stays. */
+function LegalLink({ href, children }: { href: string; children: string }) {
+  return (
+    <Link href={href} target="_blank" className="rounded text-foreground underline underline-offset-4">
+      {children}
+    </Link>
   );
 }

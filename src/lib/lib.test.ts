@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { checkPin, hashPin } from "./auth/pin";
 import { choreState, turnStart, weekStart } from "./chores";
+import { postIdea } from "./ideas";
 import { LOOKS, STAGES, contrast, inkOn, stageForAge } from "./screen";
 import { resolveScreen, screenSchema } from "./screen-schema";
 
@@ -101,4 +102,29 @@ test("guesses sent all at once are limited too", async () => {
   const hash = await hashPin("1234");
   const results = await Promise.allSettled(Array.from({ length: 20 }, () => checkPin("burst", "0000", hash)));
   assert.equal(results.filter((r) => r.status === "fulfilled").length, 5);
+});
+
+test("ideas reach Discord without pinging anyone, a few per hour for each parent", async (t) => {
+  const realFetch = globalThis.fetch;
+  t.after(() => void (globalThis.fetch = realFetch));
+  const bodies: string[] = [];
+  let status = 204;
+  globalThis.fetch = (async (_url: string, init: RequestInit) => {
+    bodies.push(init.body as string);
+    return new Response(null, { status });
+  }) as typeof fetch;
+  const post = (text: string, at = 0, who = "mum") => postIdea("https://discord.test/hook", who, text, at);
+
+  await post("  @everyone more dinosaurs ");
+  assert.deepEqual(JSON.parse(bodies[0]), { embeds: [{ title: "New idea for Mylo", description: "@everyone more dinosaurs" }] });
+  await assert.rejects(post("   "), /Write 1 to 1000/);
+  await assert.rejects(post("x".repeat(1001)), /Write 1 to 1000/);
+
+  status = 500; // a failed one does not use up a turn
+  await assert.rejects(post("lost"), /Could not send it/);
+  status = 204;
+  for (let i = 0; i < 4; i++) await post("more");
+  await assert.rejects(post("too many"), /in an hour/);
+  await post("someone else", 0, "dad");
+  await post("later", 60 * 60_000);
 });

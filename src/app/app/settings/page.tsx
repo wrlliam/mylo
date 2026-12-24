@@ -8,6 +8,7 @@ import { useSyncExternalStore, type ReactNode } from "react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/app/page";
 import { ParentPinForm } from "@/components/app/ParentPinForm";
+import { LegalLinks } from "@/components/legal-links";
 import { Button } from "@/components/ui/button";
 import { Segmented } from "@/components/ui/controls";
 import { Input } from "@/components/ui/input";
@@ -102,6 +103,7 @@ export default function SettingsPage() {
           Sign out
         </Button>
       </Setting>
+      <LegalLinks className="px-4 py-6 sm:px-6" />
     </>
   );
 }

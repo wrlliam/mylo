@@ -16,7 +16,7 @@ bun run db:generate # New migration after a schema change
 bun run db:migrate  # Apply migrations in dev; production applies them on start (src/instrumentation.ts)
 ```
 
-`docker-compose.yml` is the production/Portainer stack (app + PostgreSQL). `README.md` has the deploy steps.
+`docker-compose.yml` is the production/Portainer stack (app + PostgreSQL + a `backup` that dumps the database once per deploy, before the app starts and migrates). `README.md` has the deploy steps.
 
 ### Environment variables
 Listed in `.env.example`, validated in `src/env.ts`. `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` and `DATABASE_URL` are required and the app will not start without them.
@@ -42,6 +42,12 @@ Listed in `.env.example`, validated in `src/env.ts`. `BETTER_AUTH_SECRET`, `BETT
 - `/api/photos`: chore photos, stored in `UPLOAD_DIR`, served only to the same family.
 - `/api/pdf/chart?childId=`: printable chart.
 - In the browser use `useGql` and `useGqlMutation` from `src/lib/graphql/client.ts`.
+
+A new account needs `agreedToTerms: true`, checked in `src/lib/auth/server.ts`. When the app stores something new or sends data to another service, update `src/app/privacy/page.tsx` and its date.
+
+`ALPHA_MODE` with `DISCORD_WEBHOOK_URL` shows `IdeaBox` on Home. `src/lib/ideas.ts` posts to Discord. The webhook is a secret, it only belongs in the stack's settings. This repository is public.
+
+`requiresPhoto` only asks for a photo. A chore can always be finished without one.
 
 Point balances change only inside a transaction together with a `pointTransaction` row.
 

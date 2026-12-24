@@ -81,3 +81,6 @@ export const COMPLETION_FIELDS =
   "id childId choreTitle chorePoints status photoUrl pointsAwarded submittedAt";
 export const REDEMPTION_FIELDS = "id childId rewardTitle pointsSpent redeemedAt";
 export const HISTORY_FIELDS = "id amount reason referenceType createdAt";
+
+/** Longest idea a parent can send, in characters. */
+export const IDEA_LENGTH = 1000;

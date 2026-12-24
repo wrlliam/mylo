@@ -132,7 +132,12 @@ export function ChoreDialog({ chore, childList, onClose }: { chore?: Chore; chil
         </div>
 
         <div className="grid gap-4">
-          <SwitchRow label="Ask for a photo" checked={requiresPhoto} onCheckedChange={setRequiresPhoto} />
+          <SwitchRow
+            label="Ask for a photo"
+            hint="They can still finish without one"
+            checked={requiresPhoto}
+            onCheckedChange={setRequiresPhoto}
+          />
           <SwitchRow
             label="Trust them"
             hint="Points land right away, without you checking"

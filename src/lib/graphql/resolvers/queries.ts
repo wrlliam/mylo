@@ -1,5 +1,6 @@
 import { GraphQLError } from "graphql";
 import { builder } from "../builder";
+import { env } from "@/env";
 import { db } from "@/lib/db";
 import {
   child,
@@ -164,6 +165,11 @@ builder.queryType({
         });
         return account?.pinEnabled ?? false;
       },
+    }),
+
+    /** Shows the box for ideas. It has nowhere to send them without a webhook. */
+    alphaMode: t.boolean({
+      resolve: () => env.ALPHA_MODE && !!env.DISCORD_WEBHOOK_URL,
     }),
 
     // ─── Public queries ────────────────────────────────────────────────────────

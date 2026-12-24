@@ -15,9 +15,19 @@ A chore chart for the family tablet. Kids tick off chores, parents approve them,
 
 3. **Deploy the stack**. The first build takes a few minutes. The database is created and updated when the app starts.
 
-`PORT`, `TZ`, email and social sign-in are optional, see [`.env.example`](./.env.example). Sign-in only works on the address in `BETTER_AUTH_URL`.
+`PORT`, `TZ`, email, social sign-in, `CONTACT_EMAIL` and `ALPHA_MODE` are optional, see [`.env.example`](./.env.example). Sign-in only works on the address in `BETTER_AUTH_URL`.
 
-To update, choose **Pull and redeploy**. It builds the new code and updates the database, your data stays. Data lives in two volumes, `mylo_pgdata` (database) and `mylo_uploads` (photos). Back up both.
+To update, choose **Pull and redeploy**. It builds the new code and updates the database, your data stays. Data lives in two volumes, `mylo_pgdata` (database) and `mylo_uploads` (photos).
+
+Every deploy first copies the database to the `mylo_backups` volume and keeps the newest 30 copies. If the copy fails, the new version does not start; the log of `mylo-backup-1` says why. These copies are on the same disk and do not include photos, so also copy the volumes to another machine now and then. To put a copy back, stop `mylo-app-1`, then:
+
+```bash
+docker run --rm -v mylo_backups:/backups alpine ls /backups
+docker run --rm --network mylo_default -v mylo_backups:/backups -e PGPASSWORD=<POSTGRES_PASSWORD> postgres:16-alpine \
+  pg_restore -h postgres -U mylo -d mylo --clean --if-exists /backups/<file>
+```
+
+`src/app/terms` and `src/app/privacy` describe this app as it is. Read them before you let other families in, and set `CONTACT_EMAIL` so people can reach you.
 
 Without Portainer: `cp .env.example .env`, fill it in, then `docker compose up -d --build`.
 

@@ -23,8 +23,35 @@ services:
       MICROSOFT_CLIENT_SECRET: ${MICROSOFT_CLIENT_SECRET:-}
       APPLE_CLIENT_ID: ${APPLE_CLIENT_ID:-}
       APPLE_CLIENT_SECRET: ${APPLE_CLIENT_SECRET:-}
+      CONTACT_EMAIL: ${CONTACT_EMAIL:-}
+      ALPHA_MODE: ${ALPHA_MODE:-false}
+      DISCORD_WEBHOOK_URL: ${DISCORD_WEBHOOK_URL:-}
     volumes:
       - uploads:/data/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+      backup:
+        condition: service_completed_successfully
+
+  # Runs once per deploy: copies the database before the new version may change it, and keeps the newest 30 copies.
+  # If the copy fails, the new version does not start.
+  backup:
+    image: postgres:16-alpine
+    restart: "no"
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD, letters and numbers only}
+    command:
+      - sh
+      - -ec
+      - |
+        file=/backups/mylo-$$(date +%Y%m%d-%H%M%S).dump
+        pg_dump -h postgres -U mylo -d mylo -Fc -f $$file.part
+        mv $$file.part $$file
+        ls -1t /backups/*.dump | tail -n +31 | xargs -r rm
+        echo "Saved $$file"
+    volumes:
+      - backups:/backups
     depends_on:
       postgres:
         condition: service_healthy
@@ -47,3 +74,4 @@ services:
 volumes:
   pgdata:
   uploads:
+  backups:

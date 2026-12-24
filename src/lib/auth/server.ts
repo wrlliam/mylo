@@ -1,4 +1,5 @@
 import { betterAuth } from "better-auth";
+import { APIError } from "better-auth/api";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { db } from "@/lib/db";
 import { account, session, user, verification } from "../db/schema";
@@ -15,6 +16,18 @@ export const auth = betterAuth({
   session: {
     // `input: false` keeps the browser from unlocking itself, only verifyParentPin does.
     additionalFields: { locked: { type: "boolean", required: false, defaultValue: false, input: false } },
+  },
+  databaseHooks: {
+    user: {
+      create: {
+        // Every new account comes through here, so its creation date is also the date they agreed.
+        before: async (_user, ctx) => {
+          if (ctx?.body?.agreedToTerms !== true) {
+            throw new APIError("BAD_REQUEST", { message: "Agree to the terms of service first" });
+          }
+        },
+      },
+    },
   },
   emailAndPassword: {
     enabled: true,
