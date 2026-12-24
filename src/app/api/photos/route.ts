@@ -1,20 +1,22 @@
 import { NextResponse } from "next/server";
 import { createContext } from "@/lib/graphql/context";
-import { MAX_PHOTO_BYTES, isPhotoType, savePhoto } from "@/lib/photos";
+import { cleanJpeg } from "@/lib/jpeg";
+import { MAX_PHOTO_BYTES, savePhoto } from "@/lib/photos";
+import { readBody } from "@/lib/read-body";
+
+const no = (status: number, message: string) => NextResponse.json({ ok: false, message }, { status });
 
 export async function POST(request: Request) {
-  const { child, parent } = await createContext(request);
-  const familyId = child?.child.parentId ?? parent?.familyId;
-  if (!familyId) return NextResponse.json({ ok: false, message: "Not signed in" }, { status: 401 });
+  const { child } = await createContext(request);
+  if (!child) return no(401, "Not signed in");
+  // Also keeps other websites out: a browser asks before it sends them this type.
+  if (request.headers.get("content-type") !== "image/jpeg") return no(415, "Load this page again, then send the photo");
 
-  const type = request.headers.get("content-type") ?? "";
-  if (!isPhotoType(type)) {
-    return NextResponse.json({ ok: false, message: "Use a JPEG, PNG, WebP or GIF photo" }, { status: 415 });
-  }
-  const tooBig = () => NextResponse.json({ ok: false, message: "That photo is over 10 MB" }, { status: 413 });
-  if (Number(request.headers.get("content-length")) > MAX_PHOTO_BYTES) return tooBig();
-  const bytes = new Uint8Array(await request.arrayBuffer());
-  if (bytes.length > MAX_PHOTO_BYTES) return tooBig();
-
-  return NextResponse.json({ ok: true, data: { url: await savePhoto(familyId, type, bytes) } });
+  const bytes = await readBody(request, MAX_PHOTO_BYTES);
+  if (!bytes) return no(413, "That photo is too big");
+  const photo = cleanJpeg(bytes);
+  if (!photo) return no(415, "That is not a photo we can read. Try another one");
+  const url = await savePhoto(child.child.parentId, photo);
+  if (!url) return no(429, "Lots of photos are waiting. Ask a grown-up to check them, or send this one without");
+  return NextResponse.json({ ok: true, data: { url } });
 }

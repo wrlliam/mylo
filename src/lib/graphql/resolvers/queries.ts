@@ -15,7 +15,7 @@ import { choresForChild, familyChores } from "@/lib/db/child-chores";
 import { childStats } from "@/lib/db/stats";
 import { openTeamGoal } from "@/lib/db/team";
 import { grownUps } from "@/lib/family";
-import { ChildType } from "../types/child";
+import { ChildType, FaceType } from "../types/child";
 import { ChoreType, ChoreCompletionType } from "../types/chore";
 import { ParentType } from "../types/parent";
 import { RewardType, RewardRedemptionType } from "../types/reward";
@@ -213,7 +213,7 @@ builder.queryType({
     // ─── Public queries ────────────────────────────────────────────────────────
 
     familyChildren: t.field({
-      type: [ChildType],
+      type: [FaceType],
       args: { parentId: t.arg.string({ required: true }) },
       resolve: async (_root, args) => {
         return db.query.child.findMany({

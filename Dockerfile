@@ -2,9 +2,9 @@
 FROM node:24-alpine AS build
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
-COPY package.json ./
-# shortcut: npm resolves versions fresh because only bun.lock is committed, commit a package-lock.json for exact rebuilds.
-RUN npm install --no-audit --no-fund
+# Exactly the versions that were tested, so a bad new release of some package cannot slip in with a deploy.
+COPY package.json package-lock.json ./
+RUN npm ci --no-audit --no-fund
 COPY . .
 # Placeholders: the build checks these are set but never uses them. The real ones come from compose.
 RUN DATABASE_URL=postgresql://build BETTER_AUTH_URL=http://build BETTER_AUTH_SECRET=build npm run build

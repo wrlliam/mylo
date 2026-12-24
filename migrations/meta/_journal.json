@@ -50,6 +50,13 @@
       "when": 1798142686243,
       "tag": "0006_more_to_do",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798144355171,
+      "tag": "0007_hash_child_sessions",
+      "breakpoints": true
     }
   ]
 }

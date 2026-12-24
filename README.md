@@ -17,9 +17,9 @@ A chore chart for the family tablet. Kids tick off chores, parents approve them,
 
 `PORT`, `TZ`, email, social sign-in, `CONTACT_EMAIL` and `ALPHA_MODE` are optional, see [`.env.example`](./.env.example). Sign-in only works on the address in `BETTER_AUTH_URL`.
 
-To update, choose **Pull and redeploy**. It builds the new code and updates the database, your data stays. Data lives in two volumes, `mylo_pgdata` (database) and `mylo_uploads` (photos).
+To update, choose **Pull and redeploy**. It builds the new code and updates the database, your data stays. Data lives in two volumes, `mylo_pgdata` (database) and `mylo_uploads` (photos that wait to be checked, encrypted with `BETTER_AUTH_SECRET`).
 
-Every deploy first copies the database to the `mylo_backups` volume and keeps the newest 30 copies. If the copy fails, the new version does not start; the log of `mylo-backup-1` says why. These copies are on the same disk and do not include photos, so also copy the volumes to another machine now and then. To put a copy back, stop `mylo-app-1`, then:
+Every deploy first copies the database to the `mylo_backups` volume and keeps the newest 30 copies. If the copy fails, the new version does not start; the log of `mylo-backup-1` says why. These copies are on the same disk and are not encrypted, so also copy them to another machine now and then, and turn on disk encryption where you keep them. Photos are not in them, because each one is deleted once a parent has checked it. To put a copy back, stop `mylo-app-1`, then:
 
 ```bash
 docker run --rm -v mylo_backups:/backups alpine ls /backups

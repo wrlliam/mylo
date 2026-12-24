@@ -34,6 +34,7 @@ export async function GET(request: NextRequest) {
   return new NextResponse(new Uint8Array(pdf), {
     headers: {
       "Content-Type": "application/pdf",
+      "Cache-Control": "private, no-store",
       // Headers are ASCII only, names are not.
       "Content-Disposition": `inline; filename*=UTF-8''${encodeURIComponent(`${kid.name} chore chart.pdf`)}`,
     },

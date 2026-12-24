@@ -5,6 +5,7 @@ import { BADGES, NO_STATS, bestWeek, earnedBadges } from "./badges";
 import { WEAR, wearing } from "./buddy";
 import { choreState, isOnDay, isPaused, offsetFor, partNow, turnStart, weekStart, whoseTurn } from "./chores";
 import { postIdea } from "./ideas";
+import { cleanJpeg } from "./jpeg";
 import { LOOKS, STAGES, contrast, inkOn, stageForAge } from "./screen";
 import { resolveScreen, screenSchema } from "./screen-schema";
 import { STARTERS } from "./starters";
@@ -165,6 +166,27 @@ test("text stays readable on every colour", () => {
   for (const c of ["#777777", "#ff0000", "#00ff00", "#0000ff", ...LOOKS.flatMap((l) => [l.background, l.accent])]) {
     assert.ok(contrast(c, inkOn(c)) >= 4.2, c);
   }
+});
+
+test("a photo keeps only its picture", () => {
+  const photo = Buffer.from(
+    "/9j/2wBDABsSFBcUERsXFhceHBsgKEIrKCUlKFE6PTBCYFVlZF9VXVtqeJmBanGQc1tdhbWGkJ6jq62rZ4C8ybqmx5moq6T/2wBDARweHigjKE4rK06kbl1upKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKT/wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAT/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAABAb/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCAANSP/9k=",
+    "base64"
+  );
+  const clean = cleanJpeg(photo)!;
+  // What a phone adds: a block with the place, a comment, and more after the end.
+  const block = (marker: number, text: string) => Buffer.concat([Buffer.from([0xff, marker, 0, text.length + 2]), Buffer.from(text)]);
+  const phone = Buffer.concat([photo.subarray(0, 2), block(0xe1, "Exif 51.5 N"), block(0xfe, "hello"), photo.subarray(2), Buffer.from("<script>")]);
+  assert.deepEqual(cleanJpeg(phone), clean);
+  assert.deepEqual(cleanJpeg(clean), clean);
+
+  assert.equal(cleanJpeg(photo.subarray(0, -2)), null); // cut off
+  assert.equal(cleanJpeg(Buffer.from([0xff, 0xd8, 0xff, 0xd9])), null); // no picture in it
+  for (const other of ["", "<html><script>alert(1)</script></html>", "\x89PNG\r\n\x1a\n"]) assert.equal(cleanJpeg(Buffer.from(other, "latin1")), null);
+});
+
+test("a PIN is 4 to 8 digits", async () => {
+  for (const pin of ["", "123", "123456789", "12a4", " 1234"]) await assert.rejects(hashPin(pin), /4 to 8 digits/);
 });
 
 test("wrong PINs make you wait, longer each time, and the right one resets it", async () => {

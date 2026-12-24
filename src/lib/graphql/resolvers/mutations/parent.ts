@@ -4,6 +4,7 @@ import { env } from "@/env";
 import { db } from "@/lib/db";
 import {
   child,
+  childSession,
   chore,
   choreAssignment,
   choreCompletion,
@@ -17,6 +18,7 @@ import { checkPin, hashPin } from "@/lib/auth/pin";
 import { PARTS, isoDay } from "@/lib/chores";
 import { giveTurn } from "@/lib/db/child-chores";
 import { postIdea } from "@/lib/ideas";
+import { deletePhoto } from "@/lib/photos";
 import { ChildType } from "../../types/child";
 import { ChoreType, ChoreCompletionType } from "../../types/chore";
 import { RewardType, RewardRedemptionType } from "../../types/reward";
@@ -145,6 +147,15 @@ const UpdateRewardInput = builder.inputType("UpdateRewardInput", {
   }),
 });
 
+/** Gives a chore to these children and nobody else. Ids of children in other families are left out. */
+async function assign(familyId: string, choreId: string, childIds: string[]) {
+  const kids = await db.query.child.findMany({ where: and(inArray(child.id, childIds), eq(child.parentId, familyId)) });
+  await db.transaction(async (tx) => {
+    await tx.delete(choreAssignment).where(eq(choreAssignment.choreId, choreId));
+    if (kids.length) await tx.insert(choreAssignment).values(kids.map((k) => ({ choreId, childId: k.id })));
+  });
+}
+
 // Signing in again proves who you are, so for this long it stands in for a forgotten PIN.
 const FRESH_SIGN_IN_MS = 10 * 60 * 1000;
 
@@ -195,12 +206,14 @@ builder.mutationFields((t) => ({
       if (pinEnabled !== null && pinEnabled !== undefined) updates.pinEnabled = pinEnabled;
       if (pin !== null && pin !== undefined) updates.pin = await hashPin(pin);
 
-      const [updated] = await db
-        .update(child)
-        .set(updates)
-        .where(and(eq(child.id, args.id), eq(child.parentId, ctx.parent.familyId)))
-        .returning();
-      if (!updated) throw new GraphQLError("Child not found");
+      const mine = and(eq(child.id, args.id), eq(child.parentId, ctx.parent.familyId));
+      const before = await db.query.child.findFirst({ where: mine });
+      const [updated] = await db.update(child).set(updates).where(mine).returning();
+      if (!before || !updated) throw new GraphQLError("Child not found");
+      // Whoever got in without this PIN has to type it now.
+      if (updates.pin || (updated.pinEnabled && !before.pinEnabled)) {
+        await db.delete(childSession).where(eq(childSession.childId, updated.id));
+      }
       return updated;
     },
   }),
@@ -282,11 +295,7 @@ builder.mutationFields((t) => ({
         })
         .returning();
 
-      if (assignedChildIds && assignedChildIds.length > 0) {
-        await db.insert(choreAssignment).values(
-          assignedChildIds.map((childId) => ({ choreId: newChore.id, childId }))
-        );
-      }
+      if (assignedChildIds) await assign(ctx.parent.familyId, newChore.id, assignedChildIds);
       if (rest.turnChildId) await giveTurn(ctx.parent.familyId, newChore.id, rest.turnChildId);
       return newChore;
     },
@@ -323,14 +332,7 @@ builder.mutationFields((t) => ({
         .returning();
       if (!updated) throw new GraphQLError("Chore not found");
 
-      if (assignedChildIds !== null && assignedChildIds !== undefined) {
-        await db.delete(choreAssignment).where(eq(choreAssignment.choreId, args.id));
-        if (assignedChildIds.length > 0) {
-          await db.insert(choreAssignment).values(
-            assignedChildIds.map((childId) => ({ choreId: args.id, childId }))
-          );
-        }
-      }
+      if (assignedChildIds) await assign(ctx.parent.familyId, args.id, assignedChildIds);
       if (rest.turnChildId) await giveTurn(ctx.parent.familyId, args.id, rest.turnChildId);
       return updated;
     },
@@ -448,11 +450,11 @@ builder.mutationFields((t) => ({
       const status = args.approved ? "approved" : "rejected";
       const pointsAwarded = args.approved ? choreRecord.pointValue : 0;
 
-      return db.transaction(async (tx) => {
+      const reviewed = await db.transaction(async (tx) => {
         // Matching on "submitted" means a double click cannot award the points twice.
         const [updated] = await tx
           .update(choreCompletion)
-          .set({ status, pointsAwarded, reviewedAt: new Date() })
+          .set({ status, pointsAwarded, reviewedAt: new Date(), photoUrl: null })
           .where(and(eq(choreCompletion.id, args.id), eq(choreCompletion.status, "submitted")))
           .returning();
         if (!updated) throw new GraphQLError("Already reviewed");
@@ -472,6 +474,9 @@ builder.mutationFields((t) => ({
         }
         return updated;
       });
+      // It did its job. After the transaction, so a failed review keeps its photo.
+      if (completion.photoUrl) await deletePhoto(ctx.parent.familyId, completion.photoUrl);
+      return reviewed;
     },
   }),
 

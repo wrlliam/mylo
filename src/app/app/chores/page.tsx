@@ -86,7 +86,7 @@ export default function ChoresPage() {
                     chore.turn && `${chore.turn} has it now`,
                     PARTS.find((p) => p.id === chore.partOfDay)?.label.toLowerCase(),
                     chore.timerMinutes > 0 && `${chore.timerMinutes} min timer`,
-                    chore.requiresPhoto && "photo",
+                    chore.requiresPhoto && !chore.autoComplete && "photo",
                     chore.autoComplete && "no check needed",
                     chore.isHidden && "hidden",
                   ]

@@ -4,7 +4,6 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { db } from "@/lib/db";
 import { account, session, user, verification } from "../db/schema";
 import { sendForgottenPasswordEmail } from "../email";
-import { bearer } from "better-auth/plugins";
 import { env } from "@/env";
 
 export const auth = betterAuth({
@@ -12,7 +11,12 @@ export const auth = betterAuth({
     provider: "pg",
     schema: { user, session, account, verification },
   }),
-  plugins: [bearer()],
+  // Nothing here uses these, and a child on a locked tablet could: they list or end the parent's other sign-ins, or change the account.
+  disabledPaths: [
+    "/list-sessions", "/revoke-session", "/revoke-sessions", "/revoke-other-sessions", "/update-session",
+    "/update-user", "/change-password", "/verify-password", "/change-email", "/delete-user", "/delete-user/callback",
+    "/list-accounts", "/link-social", "/unlink-account", "/get-access-token", "/refresh-token", "/account-info",
+  ],
   session: {
     // `input: false` keeps the browser from unlocking itself, only verifyParentPin does.
     additionalFields: { locked: { type: "boolean", required: false, defaultValue: false, input: false } },
@@ -31,6 +35,7 @@ export const auth = betterAuth({
   },
   emailAndPassword: {
     enabled: true,
+    revokeSessionsOnPasswordReset: true,
     sendResetPassword: async ({ user, url }) => {
       sendForgottenPasswordEmail(user.email, user.name, url);
     },

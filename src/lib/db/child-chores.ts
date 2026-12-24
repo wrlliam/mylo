@@ -71,7 +71,9 @@ export async function choresForChild(
       .filter((ch) => isDue(ch, c.id, now))
       .map((ch) => {
         const mine = attempts.filter((a) => a.choreId === ch.id);
-        return { ...ch, state: choreState(ch.recurringType, mine, now), attempts: mine };
+        // Nobody checks a trusted chore, so do not ask for a photo either.
+        const requiresPhoto = ch.requiresPhoto && !ch.autoComplete;
+        return { ...ch, requiresPhoto, state: choreState(ch.recurringType, mine, now), attempts: mine };
       })
       // A finished one-off stays up for the rest of the day, then leaves the list.
       .filter((ch) => ch.recurringType !== "none" || ch.state !== "done" || ch.attempts.some((a) => (a.reviewedAt ?? a.submittedAt) >= today)),

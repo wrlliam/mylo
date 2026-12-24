@@ -35,8 +35,34 @@ type KidData = {
   myTeamGoal: TeamGoal | null;
 };
 
+/** Draws the photo again, smaller. That leaves out where it was taken and with what. */
+async function redraw(photo: File): Promise<Blob> {
+  const url = URL.createObjectURL(photo);
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const scale = Math.min(1, 1600 / Math.max(image.naturalWidth, image.naturalHeight));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(image.naturalWidth * scale);
+    canvas.height = Math.round(image.naturalHeight * scale);
+    canvas.getContext("2d")!.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return await new Promise((done, fail) => canvas.toBlob((b) => (b ? done(b) : fail()), "image/jpeg", 0.85));
+  } catch {
+    const message = "That is not a photo we can read. Try another one";
+    toast.error(message);
+    throw new Error(message);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 async function uploadPhoto(photo: File): Promise<string> {
-  const response = await fetch("/api/photos", { method: "POST", headers: { "Content-Type": photo.type }, body: photo });
+  const response = await fetch("/api/photos", {
+    method: "POST",
+    headers: { "Content-Type": "image/jpeg" },
+    body: await redraw(photo),
+  });
   const json = await response.json();
   if (!json.ok) {
     toast.error(json.message);

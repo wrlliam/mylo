@@ -28,20 +28,23 @@ export default function PrivacyPage() {
           <li>The face and colours they picked, and a scrambled PIN if you set one</li>
           <li>Their chores, points, rewards and the dates of each. Badges and what the buddy wears are worked out from these</li>
           <li>The reward they save for, what they add to a team goal, and until when their chores are paused</li>
-          <li>Photos they add to a finished chore. A photo is never needed to finish one</li>
+          <li>
+            Photos they add to a finished chore, until you check it. A photo is never needed to finish one. We take out where
+            and with what it was taken, store it encrypted, and delete it as soon as you say yes or no
+          </li>
         </ul>
         <p>We use this to run Mylo for your family, as you asked us to when you signed up, and for nothing else.</p>
       </Clause>
       <Clause title="Who can see it">
         <ul>
-          <li>You, when signed in</li>
+          <li>You, when signed in. Photos are only shown to you and the grown-ups you invite</li>
           <li>
             A grown-up you invite, and you see their name and email address. They see and can change everything about your
             children, chores and rewards, until you remove them or they leave
           </li>
           <li>
-            Anyone who has your family link can see your children&apos;s names, ages, faces and points. They can also open the
-            screen of a child without a PIN, so set one if the link leaves your home
+            Anyone who has your family link can see your children&apos;s names and faces. They can also open the screen of a
+            child without a PIN, so set one if the link leaves your home. That signs out every device that got in without it
           </li>
           <li>
             Each child, on their own screen, sees their own chores, points and rewards. They also see whose turn a shared chore
@@ -73,7 +76,7 @@ export default function PrivacyPage() {
       </Clause>
       <Clause title="How long we keep it">
         <p>
-          Until you ask us to delete it. Removing a child, chore or reward in Mylo hides it but does not delete its history. We
+          Photos until you have checked them. Everything else until you ask us to delete it. Removing a child, chore or reward in Mylo hides it but does not delete its history. We
           also keep safety copies of the database, so something deleted can stay in an older copy until that copy is replaced.
         </p>
       </Clause>

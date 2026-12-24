@@ -14,7 +14,7 @@ import { choresForChild } from "@/lib/db/child-chores";
 import { childStats } from "@/lib/db/stats";
 import { heldPoints } from "@/lib/db/team";
 import { FACE_SEEDS, FACE_STYLES } from "@/lib/faces";
-import { isFamilyPhotoUrl } from "@/lib/photos";
+import { deletePhoto, isFamilyPhotoUrl } from "@/lib/photos";
 import { lookSchema, resolveScreen } from "@/lib/screen-schema";
 import { ChildType } from "../../types/child";
 import { ChoreCompletionType } from "../../types/chore";
@@ -95,7 +95,7 @@ builder.mutationFields((t) => ({
 
       if (args.photoUrl && !isFamilyPhotoUrl(c.parentId, args.photoUrl)) throw new GraphQLError("Invalid photo");
 
-      return db.transaction(async (tx) => {
+      const completion = await db.transaction(async (tx) => {
         // Locking the child makes a double tap wait its turn, then fail the state check.
         await tx.select({ id: child.id }).from(child).where(eq(child.id, c.id)).for("update");
         const choreRecord = (await choresForChild(c, tx)).mine.find((ch) => ch.id === args.choreId);
@@ -111,7 +111,7 @@ builder.mutationFields((t) => ({
             choreId: args.choreId,
             childId: c.id,
             status: auto ? "approved" : "submitted",
-            photoUrl: args.photoUrl ?? null,
+            photoUrl: auto ? null : (args.photoUrl ?? null), // nobody looks at it
             pointsAwarded: auto ? choreRecord.pointValue : null,
             reviewedAt: auto ? new Date() : null,
           })
@@ -132,6 +132,8 @@ builder.mutationFields((t) => ({
         }
         return completion;
       });
+      if (args.photoUrl && !completion.photoUrl) await deletePhoto(c.parentId, args.photoUrl);
+      return completion;
     },
   }),
 

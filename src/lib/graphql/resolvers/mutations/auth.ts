@@ -1,9 +1,9 @@
 import { GraphQLError } from "graphql";
 import { builder } from "../../builder";
 import { db } from "@/lib/db";
-import { child, childSession, parentAccount, session } from "@/lib/db/schema";
+import { child, parentAccount, session } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
-import { createChildSession, CHILD_SESSION_COOKIE } from "@/lib/auth/child";
+import { createChildSession, endChildSession, CHILD_SESSION_COOKIE } from "@/lib/auth/child";
 import { checkPin } from "@/lib/auth/pin";
 import { ChildType } from "../../types/child";
 
@@ -59,7 +59,7 @@ builder.mutationFields((t) => ({
           .find((c) => c.trim().startsWith(CHILD_SESSION_COOKIE + "="));
         if (match) {
           const token = decodeURIComponent(match.trim().slice(CHILD_SESSION_COOKIE.length + 1));
-          await db.delete(childSession).where(eq(childSession.token, token));
+          await endChildSession(token);
         }
       }
       const cookieStore = (ctx as { _cookieStore?: CookieStore })._cookieStore;

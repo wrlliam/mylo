@@ -73,7 +73,7 @@ export function ChoreDialog({ chore, childList, onClose }: { chore?: Chore; chil
             assignedChildIds: assignmentType === "specific" ? assigned : [],
             minAge: assignmentType === "age_range" ? Number(minAge) : undefined,
             maxAge: assignmentType === "age_range" ? Number(maxAge) : undefined,
-            requiresPhoto,
+            requiresPhoto: requiresPhoto && !autoComplete,
             autoComplete,
           };
           save.mutate({ id: chore?.id, input }, { onSuccess: onClose });
@@ -205,8 +205,9 @@ export function ChoreDialog({ chore, childList, onClose }: { chore?: Chore; chil
           )}
           <SwitchRow
             label="Ask for a photo"
-            hint="They can still finish without one"
-            checked={requiresPhoto}
+            hint={autoComplete ? "Not for chores you trust them with, nobody would look at it" : "They can still finish without one. It is deleted once you have checked it"}
+            disabled={autoComplete}
+            checked={requiresPhoto && !autoComplete}
             onCheckedChange={setRequiresPhoto}
           />
           <SwitchRow

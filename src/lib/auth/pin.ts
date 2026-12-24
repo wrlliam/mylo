@@ -8,7 +8,10 @@ const MAX_WAIT_MINUTES = 60;
 // shortcut: kept in memory, so a restart forgets it and each server counts alone. Move it to a table to run more than one.
 const tries = new Map<string, { wrong: number; waitUntil: number }>();
 
-export const hashPin = (pin: string) => bcrypt.hash(pin, SALT_ROUNDS);
+export async function hashPin(pin: string) {
+  if (!/^\d{4,8}$/.test(pin)) throw new GraphQLError("A PIN is 4 to 8 digits");
+  return bcrypt.hash(pin, SALT_ROUNDS);
+}
 
 /** Compares a PIN. After five wrong ones in a row, `ownerId` has to wait: 1 minute, then 2, 4, up to an hour. */
 export async function checkPin(ownerId: string, pin: string, hash: string, now = Date.now()): Promise<boolean> {

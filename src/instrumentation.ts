@@ -17,4 +17,9 @@ export async function register() {
     END $$
   `);
   await migrate(db, { migrationsFolder: "./migrations" });
+
+  const { tidyPhotos } = await import("@/lib/photos");
+  const tidy = () => tidyPhotos().catch((error) => console.error("Could not tidy up photos", error));
+  await tidy();
+  setInterval(tidy, 60 * 60 * 1000).unref();
 }

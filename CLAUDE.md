@@ -40,7 +40,7 @@ Listed in `.env.example`, validated in `src/env.ts`. `BETTER_AUTH_SECRET`, `BETT
 
 ### API
 - `/api/graphql`: all data. Schema in `src/lib/graphql/`. Throw `GraphQLError` for messages a user should read, Yoga hides any other error.
-- `/api/photos`: chore photos, stored in `UPLOAD_DIR`, served only to the same family.
+- `/api/photos`: chore photos (`src/lib/photos.ts`). The browser redraws a photo as a small JPEG, `cleanJpeg` checks it and drops everything but the picture, and it is stored encrypted in `UPLOAD_DIR`. Only the parents can open it. It is deleted when the chore is reviewed, and `tidyPhotos` removes leftovers every hour. Do not use `sharp`: the live server's processor cannot run it.
 - `/api/pdf/chart?childId=`: printable chart.
 - In the browser use `useGql` and `useGqlMutation` from `src/lib/graphql/client.ts`.
 
@@ -55,10 +55,18 @@ Point balances change only inside a transaction together with a `pointTransactio
 ### Chores, badges and goals
 - `src/lib/chores.ts` knows days (0 is Monday), turns and breaks. Whose turn it is is worked out from the date and `rotationOffset`, nothing is written when it changes. Days and turns follow the server's `TZ`.
 - `choresForChild` (`src/lib/db/child-chores.ts`) decides what a child has today (`mine`) and what a sibling has instead (`theirs`). Ask it, do not filter chores again.
-- A child on a break (`pausedUntil`) has no chores and is left out of turns. The public family link must not show the break.
+- A child on a break (`pausedUntil`) has no chores and is left out of turns. The public family link does not show the break.
 - Badges (`src/lib/badges.ts`) and the buddy's growth and hats (`src/lib/buddy.ts`) come from the history in `src/lib/db/stats.ts`. Only what the child wears is stored.
 - A team goal takes points from the children's own balance. `endTeamGoal` gives them back when the goal was not reached. Lock the goal row before the child row.
 - The ready-made lists are in `src/lib/starters.ts`.
+
+### Security
+- `/api/graphql` only takes POST from the app's own address, with a limit on size and tokens. Yoga's own CORS default lets every website in, so keep `cors: false`.
+- `disabledPaths` in `src/lib/auth/server.ts` closes the Better-Auth routes the app does not use. A locked tablet still has the parent's cookie, so never open one that shows or changes other sessions. Do not add the `bearer` plugin.
+- `familyChildren` is public to anyone with the family link. It returns `Face`, not `Child`.
+- Ids that come from the browser have to be checked against `familyId` before they are stored.
+- Headers and the content policy are in `next.config.ts`. The policy is only on in a production build, so check new outside sources there.
+- The server installs from `package-lock.json`, development from `bun.lock`. After changing `package.json`, run `npm install --package-lock-only` too, or the deploy fails.
 
 ### Kid screens
 - `src/lib/screen.ts` has the `Screen` type, the age stages and the colour looks. `child.screen = null` means "follow the age".
