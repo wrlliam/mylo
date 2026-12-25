@@ -7,6 +7,7 @@ import {
   ListBulletIcon,
   LockClosedIcon,
   PersonIcon,
+  PlusCircledIcon,
 } from "@radix-ui/react-icons";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -23,6 +24,7 @@ const CHECK = { href: "/app/approvals", label: "To check", icon: CheckCircledIco
 const CHILDREN = { href: "/app/children", label: "Children", icon: PersonIcon };
 const CHORES = { href: "/app/chores", label: "Chores", icon: ListBulletIcon };
 const REWARDS = { href: "/app/rewards", label: "Rewards", icon: Gift };
+const BONUS = { href: "/app/bonus", label: "Bonus", icon: PlusCircledIcon };
 const SETTINGS = { href: "/app/settings", label: "Settings", icon: GearIcon };
 
 function SideLink({ href, label, icon, count, active }: { href: string; label: string; icon: ReactNode; count?: number; active: boolean }) {
@@ -120,6 +122,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           <SideGroup>
             {side(HOME)}
             {side(CHECK, waiting)}
+            {side(BONUS)}
           </SideGroup>
           <SideGroup title="Children">
             {data?.children.map((child) => (
@@ -147,8 +150,8 @@ export default function AppLayout({ children }: { children: ReactNode }) {
 
       <main className="flex min-w-0 flex-col max-lg:pb-20">{children}</main>
 
-      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t bg-surface px-1 lg:hidden">
-        {[HOME, CHECK, CHILDREN, CHORES, REWARDS].map(({ href, label, icon: Icon }) => {
+      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-6 border-t bg-surface px-1 lg:hidden">
+        {[HOME, CHECK, BONUS, CHILDREN, CHORES, REWARDS].map(({ href, label, icon: Icon }) => {
           const active = href === "/app" ? pathname === href : pathname.startsWith(href);
           return (
             <Link

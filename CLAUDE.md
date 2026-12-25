@@ -71,7 +71,7 @@ Point balances change only inside a transaction together with a `pointTransactio
 ### Kid screens
 - `src/lib/screen.ts` has the `Screen` type, the age stages and the colour looks. `child.screen = null` means "follow the age".
 - `src/components/child/KidScreen.tsx` draws the whole child app from a `Screen`. It has no data fetching: `/child`, the parent's editor and the landing demo all render it.
-- `child.look` is what the child picked on their own "My look" page. `resolveScreen` lays it over the screen while `screen.kidLook` is on. When a parent saves the screen, it is cleared.
+- `child.look` is what the child picked on their own "My look" page. It only counts while the parent has `child.kidLook` on, which is off until they turn it on. `resolveScreen` lays it over the screen. When a parent saves the screen, it is cleared.
 - Points are drawn with `Point` (`src/components/child/blocks.tsx`) in the shape the screen asks for, never with `Star`.
 - Corners come from `rounded-3xl`, `rounded-2xl` and `rounded-(--kid-r)`, so the corners setting reaches everything.
 - A new setting goes in the `Screen` type, `STAGES`, `src/lib/screen-schema.ts` and `ScreenEditor.tsx`. Give it a default in the schema so saved screens keep working.
@@ -81,5 +81,5 @@ Point balances change only inside a transaction together with a `pointTransactio
 - The four-pointed `Star` always means points in the parent area and on the landing page. Rewards are the `Gift`. Red is for the main action and the current place.
 - The logo is `Logo` in `src/components/star.tsx`. `src/app/icon.svg` is the tab icon, `apple-icon.png` the home screen icon and `favicon.ico` the fallback. Keep the three in step.
 - The 3D room on the landing page (`src/components/landing/Room.tsx`) is built from code, there are no model files. It draws only when something moves, so call `invalidate()` after changing anything outside a frame.
-- One name per place, the same in the menu, the title and the text: Home, To check, Children, Chores, Rewards, Settings. The menu is in `src/app/app/layout.tsx` (sidebar on wide screens, tab bar on phones). Pages about one child start with `ChildHeader`.
+- One name per place, the same in the menu, the title and the text: Home, To check, Bonus, Children, Chores, Rewards, Settings. The menu is in `src/app/app/layout.tsx` (sidebar on wide screens, tab bar on phones). Pages about one child start with `ChildHeader`.
 - Icons come from `@radix-ui/react-icons`, controls from `src/components/ui/`.

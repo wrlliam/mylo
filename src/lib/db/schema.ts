@@ -86,7 +86,9 @@ export const child = pgTable("child", {
   isActive: boolean("is_active").notNull().default(true),
   // Parent's custom kid screen. null = follow the child's age (see lib/screen.ts).
   screen: jsonb("screen"),
-  // What the child picked on their own look page. null = nothing.
+  // Gives the child a page to change their look, face and what the buddy wears.
+  kidLook: boolean("kid_look").notNull().default(false),
+  // What the child picked there. Only shown while kidLook is on. null = nothing.
   look: jsonb("look"),
   // What the buddy wears (see lib/buddy.ts). null = the newest thing it earned, "none" = nothing.
   buddyHat: text("buddy_hat"),
@@ -334,6 +336,24 @@ export const pointTransactionRelations = relations(pointTransaction, ({ one }) =
     references: [child.id],
   }),
 }));
+
+// ─── Bonus ────────────────────────────────────────────────────────────────────
+
+/** Something parents like to give extra points for. Giving it writes a pointTransaction with this title as its reason. */
+export const bonus = pgTable("bonus", {
+  id: text("id")
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
+  parentId: text("parent_id")
+    .notNull()
+    .references(() => user.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  icon: text("icon"),
+  points: integer("points").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export type BonusSelect = typeof bonus.$inferSelect;
 
 // ─── Team Goal ────────────────────────────────────────────────────────────────
 

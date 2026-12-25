@@ -8,7 +8,7 @@ import { postIdea } from "./ideas";
 import { cleanJpeg } from "./jpeg";
 import { LOOKS, STAGES, contrast, inkOn, stageForAge } from "./screen";
 import { resolveScreen, screenSchema } from "./screen-schema";
-import { STARTERS } from "./starters";
+import { BONUSES, STARTERS } from "./starters";
 
 const at = (s: string) => new Date(s);
 const now = at("2026-12-24T10:00:00"); // a Thursday
@@ -106,6 +106,7 @@ test("there is a ready-made list for every age, without mix-ups", () => {
   assert.deepEqual(Object.keys(STARTERS), STAGES.map((s) => s.id));
   const ids = Object.values(STARTERS).flatMap((l) => [...l.chores, ...l.rewards].map((x) => x.id));
   assert.equal(new Set(ids).size, ids.length);
+  assert.equal(new Set(BONUSES.map((b) => b.title)).size, BONUSES.length);
 });
 
 test("the latest attempt decides", () => {
@@ -135,8 +136,8 @@ test("built-in stages are valid, and bad input is refused", () => {
 });
 
 test("a screen saved before the newer settings existed still counts, and looks the same", () => {
-  const { symbol, corners, cheer, choresName, rewardsName, kidLook, badges, buddyGrows, ...old } = { ...STAGES[1].screen, currency: "coins" };
-  assert.ok([symbol, corners, cheer, choresName, rewardsName, kidLook, badges, buddyGrows].every((v) => v !== undefined));
+  const { symbol, corners, cheer, choresName, rewardsName, badges, buddyGrows, ...old } = { ...STAGES[1].screen, currency: "coins" };
+  assert.ok([symbol, corners, cheer, choresName, rewardsName, badges, buddyGrows].every((v) => v !== undefined));
   assert.deepEqual(resolveScreen(old, 4), {
     ...old,
     symbol: "star",
@@ -144,17 +145,18 @@ test("a screen saved before the newer settings existed still counts, and looks t
     cheer: "",
     choresName: "Chores",
     rewardsName: "Rewards",
-    kidLook: false,
     badges: false,
     buddyGrows: false,
   });
 });
 
-test("a child's look goes over the screen, only while the parent allows it", () => {
+test("a child's look goes over the screen, and brings nothing else along", () => {
   const look = { scene: "snow", background: "#dcebf5", accent: "#1f5f8f", font: "mono", symbol: "gem" };
   const base = STAGES[1].screen;
   assert.deepEqual(resolveScreen(null, 9, look), { ...base, ...look });
-  assert.deepEqual(resolveScreen({ ...base, kidLook: false }, 9, look), { ...base, kidLook: false });
+  assert.deepEqual(resolveScreen(null, 9, null), base);
+  // Screens saved when this was still a screen setting.
+  assert.deepEqual(resolveScreen({ ...base, kidLook: true }, 9), base);
   assert.deepEqual(resolveScreen(null, 9, { ...look, background: "red;}" }), base);
   // Nothing outside the look can come along.
   assert.deepEqual(resolveScreen(null, 9, { ...look, greeting: "hacked", sounds: false }), { ...base, ...look });

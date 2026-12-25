@@ -3,17 +3,19 @@
 import { FileTextIcon, MixerHorizontalIcon } from "@radix-ui/react-icons";
 import Link from "next/link";
 import { use, useState } from "react";
+import { useAdjustPoints } from "@/components/app/BonusDialog";
 import { ChildHeader } from "@/components/app/ChildHeader";
 import { Empty, Rows, RowsLoading, Section, row } from "@/components/app/page";
 import { KidScreen } from "@/components/child/KidScreen";
 import { Button } from "@/components/ui/button";
+import { SwitchRow } from "@/components/ui/controls";
 import { Field, Input } from "@/components/ui/input";
 import type { Stats } from "@/lib/badges";
 import { useGql, useGqlMutation } from "@/lib/graphql/client";
 import type { Screen } from "@/lib/screen";
 import {
-  CHILD_FIELDS, HISTORY_FIELDS, KID_CHORE_FIELDS, STATS_FIELDS, TEAM_FIELDS,
-  type Child, type KidChore, type TeamGoal, type Transaction,
+  BONUS_FIELDS, CHILD_FIELDS, HISTORY_FIELDS, KID_CHORE_FIELDS, STATS_FIELDS, TEAM_FIELDS,
+  type Bonus, type Child, type KidChore, type TeamGoal, type Transaction,
 } from "@/lib/types";
 import { timeAgo } from "@/lib/utils";
 
@@ -23,18 +25,16 @@ const CHILD_QUERY = `query ($id: String!) {
   pointHistory(childId: $id) { ${HISTORY_FIELDS} }
   statsFor(childId: $id) { ${STATS_FIELDS} }
   teamGoal { ${TEAM_FIELDS} }
+  bonuses { ${BONUS_FIELDS} }
 }`;
 
-function AdjustPoints({ child }: { child: Child }) {
+function AdjustPoints({ child, bonuses }: { child: Child; bonuses: Bonus[] }) {
   const [amount, setAmount] = useState("");
   const [reason, setReason] = useState("");
-  const adjust = useGqlMutation<{ childId: string; amount: number; reason: string }>(
-    `mutation ($childId: String!, $amount: Int!, $reason: String!) { adjustPoints(childId: $childId, amount: $amount, reason: $reason) }`,
-    ({ amount }) => `${Math.abs(amount)} points ${amount > 0 ? "added" : "taken"}`
-  );
+  const adjust = useAdjustPoints();
   const change = (sign: 1 | -1) =>
     adjust.mutate(
-      { childId: child.id, amount: sign * Number(amount), reason: reason.trim() },
+      { childIds: [child.id], amount: sign * Number(amount), reason: reason.trim() },
       {
         onSuccess: () => {
           setAmount("");
@@ -52,6 +52,26 @@ function AdjustPoints({ child }: { child: Child }) {
         if (ready) change(1);
       }}
     >
+      {bonuses.length > 0 && (
+        <div role="group" aria-label="From your bonus list" className="flex flex-wrap gap-1.5">
+          {bonuses.map((b) => (
+            <Button
+              key={b.id}
+              variant="outline"
+              size="sm"
+              className="max-w-full"
+              onClick={() => {
+                setAmount(String(b.points));
+                setReason(b.title);
+              }}
+            >
+              {b.icon && <span aria-hidden>{b.icon}</span>}
+              <span className="truncate">{b.title}</span>
+              <span className="font-mono text-muted tabular-nums">{b.points}</span>
+            </Button>
+          ))}
+        </div>
+      )}
       <div className="grid grid-cols-[96px_1fr] gap-3">
         <Field label="Points">
           <Input type="number" min={1} max={100000} step={1} value={amount} onChange={(e) => setAmount(e.target.value)} />
@@ -72,6 +92,22 @@ function AdjustPoints({ child }: { child: Child }) {
   );
 }
 
+function LookSwitch({ child }: { child: Child }) {
+  const allow = useGqlMutation<{ id: string; on: boolean }>(
+    `mutation ($id: String!, $on: Boolean!) { updateChild(id: $id, input: { kidLook: $on }) { id } }`,
+    ({ on }) => (on ? `${child.name} now has a My look page` : `${child.name} can no longer change the look`)
+  );
+  return (
+    <SwitchRow
+      label={`${child.name} can change the look`}
+      hint="A page of their own for colours, picture, letters, face and buddy"
+      checked={allow.isPending ? allow.variables.on : child.kidLook}
+      disabled={allow.isPending}
+      onCheckedChange={(on) => allow.mutate({ id: child.id, on })}
+    />
+  );
+}
+
 export default function ChildPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const { data } = useGql<{
@@ -80,6 +116,7 @@ export default function ChildPage({ params }: { params: Promise<{ id: string }> 
     pointHistory: Transaction[];
     statsFor: Stats;
     teamGoal: TeamGoal | null;
+    bonuses: Bonus[];
   }>(CHILD_QUERY, { id });
   const child = data?.child;
   if (!child) return data === undefined ? <RowsLoading /> : <Empty title="This child is not in your family" />;
@@ -106,7 +143,7 @@ export default function ChildPage({ params }: { params: Promise<{ id: string }> 
                   <div className="min-w-0 flex-1 text-sm">
                     <p className="truncate font-medium">{t.reason}</p>
                     <p className="text-[13px] text-muted">
-                      {{ chore: "Chore", reward: "Reward", manual: "By hand", team: "Team goal", "": "" }[t.referenceType]}, {timeAgo(t.createdAt)}
+                      {{ chore: "Chore", reward: "Reward", manual: t.amount > 0 ? "Bonus" : "By hand", team: "Team goal", "": "" }[t.referenceType]}, {timeAgo(t.createdAt)}
                     </p>
                   </div>
                   <span className="font-mono text-sm tabular-nums">{t.amount > 0 ? `+${t.amount}` : `−${-t.amount}`}</span>
@@ -118,7 +155,7 @@ export default function ChildPage({ params }: { params: Promise<{ id: string }> 
 
         <div className="max-xl:border-t">
           <Section title="Give or take points">
-            <AdjustPoints child={child} />
+            <AdjustPoints child={child} bonuses={data.bonuses} />
           </Section>
           <Section title="Screen" aside={child.customScreen ? "Your own version" : "Follows age"}>
             <div className="grid gap-4 border-b px-4 py-5 sm:px-6">
@@ -143,6 +180,7 @@ export default function ChildPage({ params }: { params: Promise<{ id: string }> 
                   Change screen
                 </Link>
               </Button>
+              <LookSwitch child={child} />
             </div>
           </Section>
         </div>

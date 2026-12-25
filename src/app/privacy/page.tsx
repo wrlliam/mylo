@@ -11,7 +11,7 @@ export default function PrivacyPage() {
   return (
     <LegalPage
       title="Privacy policy"
-      updated="24 December 2026"
+      updated="25 December 2026"
       intro="Mylo stores what your family types in, so the chore chart works. No ads, no tracking, nothing sold. “We” is the person who runs this Mylo, and is responsible for the data on it."
     >
       <Clause title="What we store about you">
@@ -26,7 +26,7 @@ export default function PrivacyPage() {
         <ul>
           <li>The name you give them, which can be a nickname, and their age if you fill it in</li>
           <li>The face and colours they picked, and a scrambled PIN if you set one</li>
-          <li>Their chores, points, rewards and the dates of each. Badges and what the buddy wears are worked out from these</li>
+          <li>Their chores, points, rewards and the dates of each, and what you gave bonus points for. Badges and what the buddy wears are worked out from these</li>
           <li>The reward they save for, what they add to a team goal, and until when their chores are paused</li>
           <li>
             Photos they add to a finished chore, until you check it. A photo is never needed to finish one. We take out where

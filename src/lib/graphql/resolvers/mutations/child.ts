@@ -15,7 +15,7 @@ import { childStats } from "@/lib/db/stats";
 import { heldPoints } from "@/lib/db/team";
 import { FACE_SEEDS, FACE_STYLES } from "@/lib/faces";
 import { deletePhoto, isFamilyPhotoUrl } from "@/lib/photos";
-import { lookSchema, resolveScreen } from "@/lib/screen-schema";
+import { lookSchema } from "@/lib/screen-schema";
 import { ChildType } from "../../types/child";
 import { ChoreCompletionType } from "../../types/chore";
 import { RewardRedemptionType } from "../../types/reward";
@@ -34,7 +34,7 @@ builder.mutationFields((t) => ({
     resolve: async (_root, args, ctx) => {
       if (!ctx.child) throw new GraphQLError("Not authenticated as child");
       const c = ctx.child.child;
-      if (!resolveScreen(c.screen, c.age).kidLook) throw new GraphQLError("A grown-up has to turn this on first");
+      if (!c.kidLook) throw new GraphQLError("A grown-up has to turn this on first");
 
       const updates: Partial<typeof child.$inferInsert> = {};
       if (args.look) {

@@ -12,6 +12,7 @@ export type Child = {
   pinEnabled: boolean;
   screen: string; // JSON of Screen
   customScreen: boolean;
+  kidLook: boolean; // may change their own look
   pausedUntil: string | null; // "2026-12-24", the day chores come back
   goalRewardId: string | null;
 } & Outfit;
@@ -75,6 +76,9 @@ export type Transaction = {
   createdAt: string;
 };
 
+/** Something on the list of the Bonus page. */
+export type Bonus = { id: string; title: string; icon: string; points: number };
+
 export type TeamGoal = { id: string; title: string; icon: string; target: number; saved: number };
 
 export type KidChore = Pick<Chore, "id" | "title" | "description" | "icon" | "pointValue" | "requiresPhoto"> & {
@@ -85,7 +89,7 @@ export type OtherTurn = Pick<Chore, "id" | "title" | "turn">;
 export type KidReward = Pick<Reward, "id" | "title" | "description" | "icon" | "pointCost"> & { pending: boolean };
 
 export const CHILD_FIELDS =
-  "id name age iconSeed iconStyle pointBalance pinEnabled screen customScreen pausedUntil goalRewardId buddyHat buddyItem";
+  "id name age iconSeed iconStyle pointBalance pinEnabled screen customScreen kidLook pausedUntil goalRewardId buddyHat buddyItem";
 export const CHORE_FIELDS =
   "id title description icon pointValue requiresPhoto autoComplete assignmentType assignedChildIds minAge maxAge isHidden recurringType days rotation turn turnChildId partOfDay timerMinutes";
 export const KID_CHORE_FIELDS = "id title description icon pointValue requiresPhoto state turn partOfDay timerMinutes";
@@ -96,6 +100,7 @@ export const REWARD_FIELDS =
 export const COMPLETION_FIELDS =
   "id childId choreTitle chorePoints status photoUrl pointsAwarded submittedAt";
 export const REDEMPTION_FIELDS = "id childId rewardTitle pointsSpent redeemedAt";
+export const BONUS_FIELDS = "id title icon points";
 export const HISTORY_FIELDS = "id amount reason referenceType createdAt";
 
 /** Longest idea a parent can send, in characters. */

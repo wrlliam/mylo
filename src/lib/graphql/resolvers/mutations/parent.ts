@@ -46,6 +46,7 @@ const UpdateChildInput = builder.inputType("UpdateChildInput", {
     iconStyle: t.string(),
     pinEnabled: t.boolean(),
     pin: t.string(),
+    kidLook: t.boolean(),
   }),
 });
 
@@ -197,7 +198,7 @@ builder.mutationFields((t) => ({
     },
     resolve: async (_root, args, ctx) => {
       if (!ctx.parent) throw new GraphQLError("Not authenticated");
-      const { name, age, iconSeed, iconStyle, pinEnabled, pin } = args.input;
+      const { name, age, iconSeed, iconStyle, pinEnabled, pin, kidLook } = args.input;
       const updates: Partial<typeof child.$inferInsert> = {};
       if (name !== null && name !== undefined) updates.name = name;
       if (age !== null && age !== undefined) updates.age = age;
@@ -205,6 +206,7 @@ builder.mutationFields((t) => ({
       if (iconStyle !== null && iconStyle !== undefined) updates.iconStyle = iconStyle;
       if (pinEnabled !== null && pinEnabled !== undefined) updates.pinEnabled = pinEnabled;
       if (pin !== null && pin !== undefined) updates.pin = await hashPin(pin);
+      if (kidLook !== null && kidLook !== undefined) updates.kidLook = kidLook;
 
       const mine = and(eq(child.id, args.id), eq(child.parentId, ctx.parent.familyId));
       const before = await db.query.child.findFirst({ where: mine });
@@ -593,34 +595,6 @@ builder.mutationFields((t) => ({
         }
         return updated;
       });
-    },
-  }),
-
-  adjustPoints: t.boolean({
-    args: {
-      childId: t.arg.string({ required: true }),
-      amount: t.arg.int({ required: true }),
-      reason: t.arg.string({ required: true }),
-    },
-    resolve: async (_root, args, ctx) => {
-      if (!ctx.parent) throw new GraphQLError("Not authenticated");
-      const childRecord = await db.query.child.findFirst({
-        where: and(eq(child.id, args.childId), eq(child.parentId, ctx.parent.familyId)),
-      });
-      if (!childRecord) throw new GraphQLError("Child not found");
-      await db.transaction(async (tx) => {
-        await tx.insert(pointTransaction).values({
-          childId: args.childId,
-          amount: args.amount,
-          reason: args.reason,
-          referenceType: "manual",
-        });
-        await tx
-          .update(child)
-          .set({ pointBalance: sql`${child.pointBalance} + ${args.amount}` })
-          .where(eq(child.id, args.childId));
-      });
-      return true;
     },
   }),
 

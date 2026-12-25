@@ -484,7 +484,7 @@ export function Chores({
     return (
       <section>
         {heading}
-        <div className="grid gap-5">
+        <div className="grid grid-cols-1 gap-5">
           {groups.map((g) => (
             <div key={g.label}>
               {partName(g.label)}

@@ -12,6 +12,16 @@ type StarterChore = {
 };
 type StarterReward = { id: string; title: string; description?: string; icon: string; cost: number };
 
+/** What a family can start its bonus list with. */
+export const BONUSES = [
+  { title: "Being kind", icon: "💛", points: 5 },
+  { title: "Sharing", icon: "🤝", points: 5 },
+  { title: "Being patient", icon: "🐢", points: 5 },
+  { title: "Helping without being asked", icon: "🙌", points: 10 },
+  { title: "Trying something hard", icon: "🧗", points: 10 },
+  { title: "Telling the truth", icon: "💬", points: 10 },
+];
+
 /** Ready-made lists, one for each age stage in lib/screen.ts. Ids are only used to say which ones were ticked. */
 export const STARTERS: Record<string, { chores: StarterChore[]; rewards: StarterReward[] }> = {
   little: {

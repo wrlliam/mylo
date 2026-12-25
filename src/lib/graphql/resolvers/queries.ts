@@ -3,6 +3,7 @@ import { builder } from "../builder";
 import { env } from "@/env";
 import { db } from "@/lib/db";
 import {
+  bonus,
   child,
   choreCompletion,
   reward,
@@ -15,6 +16,7 @@ import { choresForChild, familyChores } from "@/lib/db/child-chores";
 import { childStats } from "@/lib/db/stats";
 import { openTeamGoal } from "@/lib/db/team";
 import { grownUps } from "@/lib/family";
+import { BonusType } from "../types/bonus";
 import { ChildType, FaceType } from "../types/child";
 import { ChoreType, ChoreCompletionType } from "../types/chore";
 import { ParentType } from "../types/parent";
@@ -74,6 +76,14 @@ builder.queryType({
           where: and(eq(reward.parentId, ctx.parent.familyId), eq(reward.isActive, true)),
           orderBy: reward.pointCost,
         });
+      },
+    }),
+
+    bonuses: t.field({
+      type: [BonusType],
+      resolve: async (_root, _args, ctx) => {
+        if (!ctx.parent) throw new GraphQLError("Not authenticated");
+        return db.query.bonus.findMany({ where: eq(bonus.parentId, ctx.parent.familyId), orderBy: [bonus.points, bonus.title] });
       },
     }),
 

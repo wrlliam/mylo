@@ -29,7 +29,6 @@ export const screenSchema = z.object({
   cheer: z.string().trim().max(40, "Keep the cheer under 40 letters").default(""),
   choresName: pageName.default("Chores"),
   rewardsName: pageName.default("Rewards"),
-  kidLook: z.boolean().default(false),
   badges: z.boolean().default(false),
   buddyGrows: z.boolean().default(false),
 }) satisfies z.ZodType<Screen>;
@@ -44,11 +43,11 @@ export const lookSchema = screenSchema.pick({
 
 /**
  * The screen to show: the parent's own, or the one for the child's age if there is none (or it no longer fits),
- * with the child's own look over it while the parent allows that.
+ * with the child's own look over it. Leave `look` out while the parent does not allow one.
  */
 export function resolveScreen(stored: unknown, age?: number | null, look?: unknown): Screen {
   const custom = screenSchema.safeParse(stored);
   const screen = custom.success ? custom.data : stageForAge(age).screen;
   const own = lookSchema.safeParse(look);
-  return screen.kidLook && own.success ? { ...screen, ...own.data } : screen;
+  return own.success ? { ...screen, ...own.data } : screen;
 }

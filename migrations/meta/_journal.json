@@ -57,6 +57,13 @@
       "when": 1798144355171,
       "tag": "0007_hash_child_sessions",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798200460247,
+      "tag": "0008_bonus_and_kid_look",
+      "breakpoints": true
     }
   ]
 }

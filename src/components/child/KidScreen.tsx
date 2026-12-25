@@ -71,7 +71,7 @@ export function KidScreen({
   /** Picks the reward to save for. null = none in particular. */
   onGoal?: (rewardId: string | null) => void;
   onTeam?: (points: number) => Promise<unknown> | void;
-  /** Both needed for the child's own look page, which also needs `screen.kidLook`. */
+  /** Both needed for the child's own look page. Leave them out when they may not change it. */
   onLook?: (look: Look) => void;
   onFace?: (face: Face) => void;
   onWear?: (outfit: Partial<Outfit>) => void;
@@ -145,7 +145,7 @@ export function KidScreen({
     { id: "rewards" as const, label: screen.rewardsName, icon: Gift, on: screen.rewards },
     { id: "badges" as const, label: "Badges", icon: Medal, on: screen.badges && !!stats, count: newBadges, unit: "new" },
     { id: "history" as const, label: "History", icon: CounterClockwiseClockIcon, on: screen.history },
-    { id: "look" as const, label: "My look", icon: ColorWheelIcon, on: screen.kidLook && !!onLook && !!onFace },
+    { id: "look" as const, label: "My look", icon: ColorWheelIcon, on: !!onLook && !!onFace },
   ].filter((t) => t.on);
   const current = tabs.some((t) => t.id === tab) ? tab : "chores";
 
@@ -418,7 +418,7 @@ export function KidScreen({
         open={!!timing}
         onClose={() => setTiming(null)}
         title={timing?.title ?? ""}
-        description={timing?.description || "Press start and go"}
+        description={timing?.description || `${timing?.timerMinutes} min on the clock`}
       >
         {timing && <Timer chore={timing} screen={screen} busy={busy} onDone={() => finish(timing)} />}
       </KidDialog>

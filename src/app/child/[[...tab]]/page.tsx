@@ -136,10 +136,14 @@ export default function ChildPage({ params }: { params: Promise<{ tab?: string[]
         onRedeem={(reward) => redeem.mutateAsync({ rewardId: reward.id })}
         onGoal={(rewardId) => setGoal.mutate({ rewardId })}
         onTeam={(points) => addToTeam.mutateAsync({ id: data.myTeamGoal!.id, points })}
-        onLook={(look) => {
-          setPicked((p) => ({ ...p, look }));
-          change.mutate({ look: JSON.stringify(look) }, settle);
-        }}
+        onLook={
+          child.kidLook
+            ? (look) => {
+                setPicked((p) => ({ ...p, look }));
+                change.mutate({ look: JSON.stringify(look) }, settle);
+              }
+            : undefined
+        }
         onFace={changeMe}
         onWear={changeMe}
         onExit={async () => {

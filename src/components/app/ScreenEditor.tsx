@@ -357,12 +357,6 @@ export function ScreenEditor({
                 <SwitchRow label="Rewards" hint="Let them spend points themselves" checked={screen.rewards} onCheckedChange={(v) => set("rewards", v)} />
                 <SwitchRow label="Badges" hint="What they collect, like 10 chores or a full week" checked={screen.badges} onCheckedChange={(v) => set("badges", v)} />
                 <SwitchRow label="History" hint="Every point in and out" checked={screen.history} onCheckedChange={(v) => set("history", v)} />
-                <SwitchRow
-                  label="My look"
-                  hint={`${child.name} can change the colours, picture, letters, points shape and face`}
-                  checked={screen.kidLook}
-                  onCheckedChange={(v) => set("kidLook", v)}
-                />
               </Group>
             </>
           )}
@@ -437,7 +431,7 @@ export function ScreenEditor({
               onRedeem={() => {}}
               onGoal={(goalRewardId) => setMe((m) => ({ ...m, goalRewardId }))}
               onTeam={() => {}}
-              onLook={(look) => setScreen((s) => ({ ...s, ...look }))}
+              onLook={child.kidLook ? (look) => setScreen((s) => ({ ...s, ...look })) : undefined}
               onFace={(face) => setMe((m) => ({ ...m, ...face }))}
               onWear={(outfit) => setMe((m) => ({ ...m, ...outfit }))}
             />
